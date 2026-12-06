@@ -1,7 +1,10 @@
 package com.encdata.astronautics.space;
 
+import com.encdata.astronautics.api.stellar.AstronauticsStellarApi;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
@@ -44,10 +47,33 @@ public record GalaxyData(
             double luminosity,
             double temperature,
             CelestialVisualData visual,
-            List<ResourceLocation> bodyIds
+            List<ResourceLocation> bodyIds,
+            ResourceLocation typeId,
+            JsonElement typeData
     ) {
+        private static final Codec<JsonElement> JSON_ELEMENT_CODEC = Codec.PASSTHROUGH.xmap(
+                value -> value.convert(JsonOps.INSTANCE).getValue(),
+                value -> new Dynamic<>(JsonOps.INSTANCE, value));
+
         public StarData {
             bodyIds = List.copyOf(bodyIds);
+            typeData = typeData == null ? JsonNull.INSTANCE : typeData.deepCopy();
+        }
+
+        public StarData(ResourceLocation id, String name, SpaceVec3 position, double radius, double mass,
+                        double gravityScale, double luminosity, double temperature,
+                        CelestialVisualData visual, List<ResourceLocation> bodyIds) {
+            this(id, name, position, radius, mass, gravityScale, luminosity, temperature, visual, bodyIds,
+                    ResourceLocation.fromNamespaceAndPath("astronautics", "star"), JsonNull.INSTANCE);
+        }
+
+        @Override
+        public JsonElement typeData() {
+            return typeData.deepCopy();
+        }
+
+        public <T> T typeData(com.encdata.astronautics.api.stellar.StellarObjectType<T> type) {
+            return AstronauticsStellarApi.decodeData(this, type);
         }
 
         public List<CelestialBodyData> bodies() {
@@ -66,7 +92,10 @@ public record GalaxyData(
                 CelestialVisualData.CODEC.optionalFieldOf("visual", CelestialVisualData.defaults())
                         .forGetter(StarData::visual),
                 ResourceLocation.CODEC.listOf().optionalFieldOf("bodies", List.of())
-                        .forGetter(StarData::bodyIds)
+                        .forGetter(StarData::bodyIds),
+                ResourceLocation.CODEC.optionalFieldOf("type", ResourceLocation.fromNamespaceAndPath("astronautics", "star"))
+                        .forGetter(StarData::typeId),
+                JSON_ELEMENT_CODEC.optionalFieldOf("type_data", JsonNull.INSTANCE).forGetter(StarData::typeData)
         ).apply(instance, StarData::new));
     }
 }

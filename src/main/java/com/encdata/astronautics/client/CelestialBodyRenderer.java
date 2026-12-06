@@ -2,6 +2,7 @@ package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.api.client.AstronauticsClientApi;
 import com.encdata.astronautics.api.client.CelestialBodyRenderContext;
+import com.encdata.astronautics.api.client.StellarObjectRenderContext;
 import com.encdata.astronautics.client.CelestialGalaxyCache.ResolvedGalaxy;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.CelestialVisualData;
@@ -76,9 +77,8 @@ final class CelestialBodyRenderer {
             for (GalaxyData.StarData star : galaxy.stars()) {
                 if (!denseLocalAtmosphere) {
                     if (star.visual().glow()) {
-                        CelestialSunRenderer.render(poseStack, bufferSource, star, positions.get(star.id()),
-                                observerSpace, true, null, 0.0f, new Vector3f(1.0f),
-                                resolved.renderScale(star.id()));
+                        renderStarGlow(poseStack, bufferSource, star, positions.get(star.id()), observerSpace,
+                                suns, timeDays, resolved.renderScale(star.id()));
                     }
                 }
                 renderGlowBodies(poseStack, bufferSource, star.bodies(), positions, resolved.renderScales(),
@@ -110,7 +110,7 @@ final class CelestialBodyRenderer {
                                 star.visual(), observerSpace, suns, starScale);
                         flushCelestialBuffers(bufferSource);
                         renderStar(poseStack, bufferSource, star, starPosition, observerSpace,
-                                observer, skyOrientation, cameraForward, timeSeconds, starScale);
+                                observer, skyOrientation, cameraForward, timeSeconds, starScale, suns, timeDays);
                     }));
                 }
                 forEachCelestialBody(star.bodies(), body -> {
@@ -153,7 +153,7 @@ final class CelestialBodyRenderer {
     private static void renderStar(PoseStack poseStack, MultiBufferSource bufferSource, GalaxyData.StarData star,
                                    SpaceVec3 position, SpaceVec3 observerSpace, Entity observer,
                                    Quaternionf skyOrientation, Vector3f cameraForward, float timeSeconds,
-                                   double scale) {
+                                   double scale, List<SpaceVec3> suns, double timeDays) {
         Vector3f direction = new Vector3f((float) (position.x() - observerSpace.x()),
                 (float) (position.y() - observerSpace.y()),
                 (float) (position.z() - observerSpace.z()));
@@ -162,8 +162,29 @@ final class CelestialBodyRenderer {
             skyOrientation.transform(direction).normalize();
             transmission = AtmosphericLightTransmission.transmittance(observer, direction);
         }
-        CelestialSunRenderer.render(poseStack, bufferSource, star, position,
-                observerSpace, false, cameraForward, timeSeconds, transmission, scale);
+        var renderer = AstronauticsClientApi.stellarObjectRenderer(star.typeId());
+        if (renderer == null) {
+            CelestialSunRenderer.render(poseStack, bufferSource, star, position,
+                    observerSpace, false, cameraForward, timeSeconds, transmission, scale);
+        } else {
+            renderer.render(new StellarObjectRenderContext(poseStack, bufferSource, star, position,
+                    observerSpace, suns, timeDays, scale, cameraForward, timeSeconds, transmission,
+                    false, StellarObjectRenderContext.RenderView.SKY));
+        }
+    }
+
+    private static void renderStarGlow(PoseStack poseStack, MultiBufferSource bufferSource,
+                                       GalaxyData.StarData star, SpaceVec3 position,
+                                       SpaceVec3 observerSpace, List<SpaceVec3> suns,
+                                       double timeDays, double scale) {
+        var renderer = AstronauticsClientApi.stellarObjectRenderer(star.typeId());
+        StellarObjectRenderContext context = new StellarObjectRenderContext(poseStack, bufferSource, star,
+                position, observerSpace, suns, timeDays, scale, null, 0.0f, new Vector3f(1.0f), true,
+                StellarObjectRenderContext.RenderView.SKY);
+        if (renderer == null || !renderer.renderGlow(context)) {
+            CelestialSunRenderer.render(poseStack, bufferSource, star, position,
+                    observerSpace, true, null, 0.0f, new Vector3f(1.0f), scale);
+        }
     }
 
     private static List<SpaceVec3> sunPositions(List<ResolvedGalaxy> galaxies) {

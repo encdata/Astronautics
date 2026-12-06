@@ -1,6 +1,7 @@
 package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
+import com.encdata.astronautics.api.stellar.AstronauticsStellarApi;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector3dc;
 import org.joml.Vector3d;
@@ -35,7 +36,7 @@ public final class CelestialGravity {
             Map<ResourceLocation, SpaceVec3> positions = CelestialPositionResolver.resolve(galaxy, timeDays);
             for (GalaxyData.StarData star : galaxy.stars()) {
                 addSource(sources, star.id(), positions.get(star.id()), star.radius(),
-                        star.mass(), star.gravityScale(), null);
+                        star.mass(), star.gravityScale(), null, star);
                 addBodies(sources, star.bodies(), positions);
             }
         }
@@ -97,6 +98,9 @@ public final class CelestialGravity {
             if (source.body() != null) {
                 AstronauticsCelestialApi.addGravityField(source.body(), dx, dy, dz, acceleration, null);
             }
+            if (source.star() != null) {
+                AstronauticsStellarApi.addGravityField(source.star(), dx, dy, dz, acceleration, null);
+            }
             return;
         }
         if (insideBody) {
@@ -105,6 +109,9 @@ public final class CelestialGravity {
             gradient[8] -= scale;
             if (source.body() != null) {
                 AstronauticsCelestialApi.addGravityField(source.body(), dx, dy, dz, acceleration, gradient);
+            }
+            if (source.star() != null) {
+                AstronauticsStellarApi.addGravityField(source.star(), dx, dy, dz, acceleration, gradient);
             }
             return;
         }
@@ -122,6 +129,9 @@ public final class CelestialGravity {
         gradient[8] += radialScale * dz * dz - scale;
         if (source.body() != null) {
             AstronauticsCelestialApi.addGravityField(source.body(), dx, dy, dz, acceleration, gradient);
+        }
+        if (source.star() != null) {
+            AstronauticsStellarApi.addGravityField(source.star(), dx, dy, dz, acceleration, gradient);
         }
     }
 
@@ -193,7 +203,14 @@ public final class CelestialGravity {
 
     private static void addSource(List<GravitySource> sources, ResourceLocation id, SpaceVec3 bodyPosition,
                                   double radius, double mass, double gravityScale, CelestialBodyData body) {
-        boolean customGravity = body != null && AstronauticsCelestialApi.providesAdditionalGravityField(body);
+        addSource(sources, id, bodyPosition, radius, mass, gravityScale, body, null);
+    }
+
+    private static void addSource(List<GravitySource> sources, ResourceLocation id, SpaceVec3 bodyPosition,
+                                  double radius, double mass, double gravityScale, CelestialBodyData body,
+                                  GalaxyData.StarData star) {
+        boolean customGravity = (body != null && AstronauticsCelestialApi.providesAdditionalGravityField(body))
+                || (star != null && AstronauticsStellarApi.providesAdditionalGravityField(star));
         if (bodyPosition == null || !Double.isFinite(radius) || radius <= 0.0
                 || !Double.isFinite(gravityScale)
                 || (gravityScale <= 0.0 && !customGravity)) return;
@@ -202,14 +219,20 @@ public final class CelestialGravity {
         SpacePosition position = SpacePosition.normalize(
                 SpaceGridAddress.ORIGIN, bodyPosition.x(), bodyPosition.y(), bodyPosition.z());
         sources.add(new GravitySource(id, position, bodyPosition, radius,
-                Double.isFinite(mass) && mass > 0.0 ? mass : 0.0, gravityScale, body));
+                Double.isFinite(mass) && mass > 0.0 ? mass : 0.0, gravityScale, body, star));
     }
 
     public record GravitySource(ResourceLocation id, SpacePosition position, SpaceVec3 absolutePosition,
-                                double radius, double massKg, double gravityScale, CelestialBodyData body) {
+                                double radius, double massKg, double gravityScale, CelestialBodyData body,
+                                GalaxyData.StarData star) {
         public GravitySource(ResourceLocation id, SpacePosition position, SpaceVec3 absolutePosition,
                              double radius, double massKg, double gravityScale) {
-            this(id, position, absolutePosition, radius, massKg, gravityScale, null);
+            this(id, position, absolutePosition, radius, massKg, gravityScale, null, null);
+        }
+
+        public GravitySource(ResourceLocation id, SpacePosition position, SpaceVec3 absolutePosition,
+                             double radius, double massKg, double gravityScale, CelestialBodyData body) {
+            this(id, position, absolutePosition, radius, massKg, gravityScale, body, null);
         }
     }
 

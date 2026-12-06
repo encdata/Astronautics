@@ -1,6 +1,8 @@
 package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.api.client.CelestialBodyRenderContext;
+import com.encdata.astronautics.api.client.AstronauticsClientApi;
+import com.encdata.astronautics.api.client.StellarObjectRenderContext;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.SpacePosition;
@@ -40,7 +42,7 @@ public final class NavigationCelestialRenderer {
     public static void renderStar(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
                                   GalaxyData.StarData star, SpaceVec3 position, SpaceVec3 observer,
                                   List<SpaceVec3> suns, Vector3f cameraForward, float timeSeconds,
-                                  double renderScale) {
+                                  double timeDays, double renderScale) {
         CelestialAtmosphereRenderer.render(poseStack, buffers, position, star.radius() * renderScale,
                 star.visual(), observer, suns, renderScale);
         var player = Minecraft.getInstance().player;
@@ -52,8 +54,15 @@ public final class NavigationCelestialRenderer {
             skyOrientation.transform(direction).normalize();
             transmission = AtmosphericLightTransmission.transmittance(player, direction);
         }
-        CelestialSunRenderer.render(poseStack, buffers, star, position, observer, false,
-                cameraForward, timeSeconds, transmission, renderScale);
+        var renderer = AstronauticsClientApi.stellarObjectRenderer(star.typeId());
+        if (renderer == null) {
+            CelestialSunRenderer.render(poseStack, buffers, star, position, observer, false,
+                    cameraForward, timeSeconds, transmission, renderScale);
+        } else {
+            renderer.render(new StellarObjectRenderContext(poseStack, buffers, star, position, observer,
+                    suns, timeDays, renderScale, cameraForward, timeSeconds, transmission, false,
+                    StellarObjectRenderContext.RenderView.NAVIGATION));
+        }
     }
 
     public static void renderBody(PoseStack poseStack, MultiBufferSource.BufferSource buffers,

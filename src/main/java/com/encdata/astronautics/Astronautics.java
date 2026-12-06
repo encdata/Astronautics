@@ -5,6 +5,7 @@ import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableA
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
 import com.encdata.astronautics.api.ship.AstronauticsShipApi;
+import com.encdata.astronautics.api.stellar.AstronauticsStellarApi;
 import com.encdata.astronautics.client.AstronauticsClientConfig;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
@@ -65,8 +66,10 @@ public final class Astronautics {
         modContainer.registerConfig(ModConfig.Type.CLIENT, AstronauticsClientConfig.SPEC);
         AstronauticsServerConfig.register(modContainer);
         modEventBus.addListener(AstronauticsCelestialApi::registerRegistry);
+        modEventBus.addListener(AstronauticsStellarApi::registerRegistry);
         modEventBus.addListener(AstronauticsCelestialApi::registerBodyRegistry);
         AstronauticsCelestialApi.registerBuiltinBodyTypes(modEventBus);
+        AstronauticsStellarApi.registerBuiltinTypes(modEventBus);
         modEventBus.addListener(AstronauticsShipApi::registerRegistry);
         AstronauticsForceGroups.register(modEventBus);
         AstronauticsBlocks.BLOCKS.register(modEventBus);

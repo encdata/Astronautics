@@ -1,6 +1,7 @@
 package com.encdata.astronautics.client.screens;
 
 import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
+import com.encdata.astronautics.api.stellar.AstronauticsStellarApi;
 import com.encdata.astronautics.client.NavigationCelestialRenderer;
 import com.encdata.astronautics.client.sky.BackgroundStarRenderer;
 import com.encdata.astronautics.space.CelestialBodyData;
@@ -232,7 +233,7 @@ public final class NavigationTableScreen extends Screen {
             double scaledDays = days * galaxy.timeScale();
             for (GalaxyData.StarData star : galaxy.stars()) {
                 SpacePosition pos = galaxyPosition.add(star.position());
-                add(new Node(star.id(), null, star.name(), "star", "gui.astronautics.navigation.kind.star",
+                add(new Node(star.id(), null, star.name(), "star", AstronauticsStellarApi.navigationLabelKey(star),
                         true, star.radius(), pos, null, null,
                         star, scaledDays));
                 addBodies(star.bodies(), star.id(), true, pos, scaledDays);
@@ -671,7 +672,7 @@ public final class NavigationTableScreen extends Screen {
                 if (node.starData() != null) {
                     NavigationCelestialRenderer.renderStar(poseStack, buffers, node.starData(), node.renderPos(),
                             observerSpace, suns, cameraForward, (float) worldTimeDays * 1200.0f,
-                            node.renderScale());
+                            worldTimeDays, node.renderScale());
                 } else {
                     NavigationCelestialRenderer.renderBody(poseStack, buffers, node.body(), node.renderPos(),
                             observerSpace, suns, worldTimeDays, node.renderScale());

@@ -2,6 +2,7 @@ package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
 import com.encdata.astronautics.api.celestial.CelestialEnvironment;
+import com.encdata.astronautics.api.stellar.AstronauticsStellarApi;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceKey;
@@ -27,6 +28,7 @@ public final class SpaceCatalog {
         CatalogSnapshot next = snapshot(galaxies, bodyDefinitions(registryAccess));
         catalog = next;
         AstronauticsCelestialApi.clearDecodedBodyTypeData();
+        AstronauticsStellarApi.clearDecodedData();
         revision++;
     }
 
@@ -35,12 +37,14 @@ public final class SpaceCatalog {
         CatalogSnapshot next = snapshot(galaxies, bodyDefinitions(registryAccess));
         catalog = next;
         AstronauticsCelestialApi.clearDecodedBodyTypeData();
+        AstronauticsStellarApi.clearDecodedData();
         revision++;
     }
 
     public static void clear() {
         catalog = CatalogSnapshot.EMPTY;
         AstronauticsCelestialApi.clearDecodedBodyTypeData();
+        AstronauticsStellarApi.clearDecodedData();
         revision++;
     }
 
@@ -89,6 +93,7 @@ public final class SpaceCatalog {
     }
 
     private static void validateStar(GalaxyData.StarData star) {
+        AstronauticsStellarApi.validate(star);
         String id = star.id().toString();
         requireFinitePosition(star.position(), id, "position");
         requirePositive(star.radius(), id, "radius");
