@@ -1,6 +1,7 @@
 package com.encdata.astronautics.server;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.AstronauticsNetworkSync;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.advancement.AstronauticsAdvancementService;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
@@ -179,11 +180,16 @@ public final class AstronauticsPlayerTickHandler {
 
     private static SpacePosition playerSpacePosition(ServerPlayer player, ServerSubLevel ship,
                                                      SpacePlayerState playerState, Vec3 worldPosition) {
+        return playerSpacePosition(player, ship, playerState.spacePosition(), worldPosition);
+    }
+
+    private static SpacePosition playerSpacePosition(ServerPlayer player, ServerSubLevel ship,
+                                                     SpacePosition reference, Vec3 worldPosition) {
         ServerLevel spaceLevel = player.server.getLevel(SpaceConstants.SPACE_LEVEL);
-        if (spaceLevel == null) return playerState.spacePosition();
+        if (spaceLevel == null) return reference;
         SpaceGridDirectory directory = SpaceGridDirectory.get(spaceLevel);
         SpaceGridAddress address = directory.shipAddress(ship.getUniqueId());
-        if (address == null) address = playerState.spacePosition().grid();
+        if (address == null) address = reference.grid();
 
         SpaceGridShipState shipState = null;
         ServerLevel stateLevel = SpaceGridLevelFactory.getOrCreate(player.server, address);
@@ -194,7 +200,7 @@ public final class AstronauticsPlayerTickHandler {
                     worldPosition.x, worldPosition.y, worldPosition.z);
         }
 
-        SpaceGridAddress playerFrame = SpaceProjection.frameGrid(playerState.spacePosition(),
+        SpaceGridAddress playerFrame = SpaceProjection.frameGrid(reference,
                 worldPosition.x, worldPosition.y, worldPosition.z);
         SpaceGridAddress shipFrame = SpaceProjection.frameGrid(
                 new SpacePosition(address, shipState.x(), shipState.y(), shipState.z()), pose.x, pose.y, pose.z);
@@ -208,26 +214,25 @@ public final class AstronauticsPlayerTickHandler {
     }
 
     private static PlotRecovery recoverFromSablePlot(ServerPlayer player, SpacePlayerState state) {
-        if (!SpaceConstants.isSpace(player.level()) || !SpaceGrids.inPlot(player)) {
+        if (!SpaceConstants.isSpace(player.level())) return PlotRecovery.NONE;
+        PlayerFreezeExtension freezeState = (PlayerFreezeExtension) player;
+        boolean frozenToSubLevel = freezeState.sable$getFrozenToSubLevel() != null;
+        boolean outsideLocalGrid = outsideGridBounds(player.getX())
+                || outsideGridBounds(player.getY()) || outsideGridBounds(player.getZ());
+        ServerSubLevel plotShip = SpaceShipIntegration.containing(player) instanceof ServerSubLevel ship
+                && !ship.isRemoved() ? ship : null;
+        boolean detachedFromTrackedShip = plotShip != null
+                && !SpaceShipIntegration.isWithinRange(player, plotShip, SpaceConstants.GRID_MERGE_RANGE);
+        boolean strandedCoordinates = outsideLocalGrid && (plotShip == null || detachedFromTrackedShip);
+        if (!frozenToSubLevel && !strandedCoordinates && !SpaceGrids.inPlot(player) && !detachedFromTrackedShip) {
             return PlotRecovery.NONE;
         }
-        if (((PlayerFreezeExtension) player).sable$getFrozenToSubLevel() != null) {
-            return PlotRecovery.WAITING;
-        }
+        if (frozenToSubLevel) freezeState.sable$freezeTo(null, null);
 
         ServerLevel spaceLevel = player.server.getLevel(SpaceConstants.SPACE_LEVEL);
         if (spaceLevel == null) spaceLevel = player.serverLevel();
         var reconnectShipId = AstronauticsDimensionTransfer.reconnectSeatShipId(player);
         var shipId = reconnectShipId == null ? state.shipId() : reconnectShipId;
-
-        SpacePosition fallbackPosition = state.spacePosition();
-        ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
-                player, spaceLevel, new Vec3(fallbackPosition.x(), fallbackPosition.y(), fallbackPosition.z()));
-        if (moved == null) return PlotRecovery.WAITING;
-        moved.stopRiding();
-        moved.setDeltaMovement(Vec3.ZERO);
-        moved.setNoGravity(true);
-        SpaceEntityState.set(moved, fallbackPosition);
 
         if (shipId != null) {
             ServerSubLevel ship = SpaceShipActivation.findOrLoadShip(spaceLevel, shipId);
@@ -235,22 +240,12 @@ public final class AstronauticsPlayerTickHandler {
                 Vector3d local = new Vector3d(state.localPosition().x(),
                         state.localPosition().y(), state.localPosition().z());
                 Vector3d target = ship.logicalPose().transformPosition(local);
-                ServerPlayer shipPlayer = moved;
-                if (moved.serverLevel() != ship.getLevel()) {
-                    shipPlayer = AstronauticsDimensionTransfer.changePlayerDimension(
-                            moved, ship.getLevel(), new Vec3(target.x, target.y, target.z));
-                    if (shipPlayer == null) {
-                        state.detachFromShip();
-                        state.setSpacePosition(fallbackPosition);
-                        state.saveToPlayer(moved);
-                        AstronauticsDimensionTransfer.clearReconnectSeat(moved);
-                        return PlotRecovery.RECOVERED;
-                    }
-                    shipPlayer.setDeltaMovement(Vec3.ZERO);
-                    shipPlayer.setNoGravity(true);
-                } else {
-                    SpaceGrids.moveToFrame(moved, target.x, target.y, target.z);
-                }
+                ServerPlayer shipPlayer = AstronauticsDimensionTransfer.changePlayerDimension(
+                        player, ship.getLevel(), new Vec3(target.x, target.y, target.z));
+                if (shipPlayer == null) return PlotRecovery.WAITING;
+                shipPlayer.stopRiding();
+                shipPlayer.setDeltaMovement(Vec3.ZERO);
+                shipPlayer.setNoGravity(true);
 
                 SpacePosition position = playerSpacePosition(shipPlayer, ship, state,
                         new Vec3(target.x, target.y, target.z));
@@ -263,12 +258,50 @@ public final class AstronauticsPlayerTickHandler {
             }
         }
 
-        state.detachFromShip();
+        if (plotShip == null) {
+            double x = outsideGridBounds(player.getX()) ? 0.0 : player.getX();
+            double y = outsideGridBounds(player.getY()) ? 0.0 : player.getY();
+            double z = outsideGridBounds(player.getZ()) ? 0.0 : player.getZ();
+            SpacePosition position = SpacePosition.normalize(SpaceGridAddress.ORIGIN, x, y, z);
+            boolean rebased = SpaceGrids.isMainSpace(player.level())
+                    && SpaceGrids.rebasePlayer(player, position.grid());
+            ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                    player, player.serverLevel(), new Vec3(position.x(), position.y(), position.z()));
+            if (moved == null) return PlotRecovery.WAITING;
+            moved.stopRiding();
+            moved.setDeltaMovement(Vec3.ZERO);
+            moved.setNoGravity(true);
+            state.detachFromShip();
+            SpaceEntityState.set(moved, position);
+            if (SpaceGrids.isMainSpace(moved.level()) && !rebased) {
+                AstronauticsNetworkSync.resetSpaceGrid(moved);
+            }
+            AstronauticsDimensionTransfer.clearReconnectSeat(moved);
+            return PlotRecovery.RECOVERED;
+        }
+
+        SpacePosition fallbackPosition = playerSpacePosition(player, plotShip,
+                SpaceProjection.shipPosition(plotShip), player.position());
         state.setSpacePosition(fallbackPosition);
-        state.saveToPlayer(moved);
+        state.saveToPlayer(player);
+        if (player.serverLevel() == spaceLevel && SpaceGrids.isMainSpace(spaceLevel)) {
+            SpaceGrids.rebasePlayer(player, fallbackPosition.grid());
+        }
+        ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                player, spaceLevel, new Vec3(fallbackPosition.x(), fallbackPosition.y(), fallbackPosition.z()));
+        if (moved == null) return PlotRecovery.WAITING;
+        moved.stopRiding();
+        moved.setDeltaMovement(Vec3.ZERO);
+        moved.setNoGravity(true);
+
+        state.detachFromShip();
         SpaceEntityState.set(moved, fallbackPosition);
         AstronauticsDimensionTransfer.clearReconnectSeat(moved);
         return PlotRecovery.RECOVERED;
+    }
+
+    private static boolean outsideGridBounds(double coordinate) {
+        return coordinate < -SpacePosition.GRID_HALF_SIZE || coordinate >= SpacePosition.GRID_HALF_SIZE;
     }
 
     private static boolean enterNearbyPlanetSlice(ServerPlayer player,
