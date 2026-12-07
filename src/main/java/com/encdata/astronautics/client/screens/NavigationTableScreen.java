@@ -609,9 +609,15 @@ public final class NavigationTableScreen extends Screen {
         playerMarkerVisible = false;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
-        SpacePosition playerPosition = NavigationCelestialRenderer.playerPosition(minecraft.player, partialTick);
-        double[] screen = project(playerPosition.renderOffsetFrom(projectionOrigin,
-                NAVIGATION_RENDER_RANGE).vector());
+        Node bodyLocation = here == null ? null : byId.get(here);
+        double[] screen;
+        if (bodyLocation != null) {
+            screen = project(bodyLocation);
+        } else {
+            SpacePosition playerPosition = NavigationCelestialRenderer.playerPosition(minecraft.player, partialTick);
+            screen = project(playerPosition.renderOffsetFrom(projectionOrigin,
+                    NAVIGATION_RENDER_RANGE).vector());
+        }
         if (screen[2] <= 0.05 || !Double.isFinite(screen[0]) || !Double.isFinite(screen[1])
                 || screen[0] < -8 || screen[0] > width + 8 || screen[1] < -8 || screen[1] > height + 8) return;
         playerMarkerX = screen[0];
@@ -851,8 +857,10 @@ public final class NavigationTableScreen extends Screen {
             if (playerMarkerVisible && Math.hypot(playerMarkerX - mouseX, playerMarkerY - mouseY) <= 7.0) {
                 Minecraft minecraft = Minecraft.getInstance();
                 if (minecraft.player != null && !nodes.isEmpty()) {
-                    SpacePosition playerPosition = NavigationCelestialRenderer.playerPosition(minecraft.player, 1.0f);
-                    cameraCenterOverride = playerPosition;
+                    Node bodyLocation = here == null ? null : byId.get(here);
+                    cameraCenterOverride = bodyLocation == null
+                            ? NavigationCelestialRenderer.playerPosition(minecraft.player, 1.0f)
+                            : bodyLocation.pos();
                     panX = panY = panZ = 0.0;
                     cameraTransitionFrom = null;
                     showPlanetInfo = false;
