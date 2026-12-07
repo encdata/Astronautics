@@ -1,10 +1,8 @@
 #veil:buffer veil:camera VeilCamera
 #include astronautics:atmosphere_common
 
-in vec3 viewPosition;
 in vec4 vertexColor;
-in vec3 surfaceNormal;
-in vec3 sunDirection;
+in vec3 localDirection;
 in vec2 sphereParams;
 
 uniform vec3 RayleighCoeff;
@@ -13,6 +11,8 @@ uniform vec4 ScatteringParams;
 uniform vec3 ScatteringLighting;
 uniform float PhysicalScattering;
 uniform vec4 HazeParams;
+uniform vec3 CameraLocal;
+uniform vec3 SunLocal;
 
 out vec4 fragColor;
 
@@ -48,13 +48,14 @@ vec3 sunTransmittance(vec3 point, vec3 sun, vec3 center, float planetRadius,
 }
 
 void main() {
+    vec3 normal = normalize(localDirection);
+    vec3 toSurface = normal * sphereParams.x - CameraLocal;
+    float cameraDistance = length(toSurface);
+    vec3 ray = toSurface / max(cameraDistance, 1.0e-6);
+    vec3 sun = normalize(SunLocal);
     if (PhysicalScattering < 0.5) {
-
-
-        vec3 normal = normalize(surfaceNormal);
-        vec3 view = normalize(-viewPosition);
-        float rim = pow(1.0 - max(dot(normal, view), 0.0), 1.65);
-        float sunLight = 0.28 + 0.72 * max(dot(normal, sunDirection), 0.0);
+        float rim = pow(1.0 - max(dot(normal, -ray), 0.0), 1.65);
+        float sunLight = 0.28 + 0.72 * max(dot(normal, sun), 0.0);
         float alpha = rim * vertexColor.a * (1.0 - clamp(HazeParams.x, 0.0, 1.0));
         if (alpha < 0.002) discard;
         gl_FragDepth = max(gl_FragCoord.z - 0.00001, 0.0);
@@ -64,12 +65,8 @@ void main() {
 
     float atmosphereRadius = sphereParams.x;
     float planetRadius = atmosphereRadius * clamp(sphereParams.y, 0.0, 1.0);
-    vec3 normal = normalize(surfaceNormal);
-    vec3 ray = normalize(viewPosition);
-    vec3 sun = sunDirection;
 
     vec3 center = vec3(0.0);
-    float cameraDistance = length(viewPosition);
     float shift = min(cameraDistance, atmosphereRadius * 8.0);
     vec3 origin = normal * atmosphereRadius - ray * shift;
     float cameraT = shift - cameraDistance;

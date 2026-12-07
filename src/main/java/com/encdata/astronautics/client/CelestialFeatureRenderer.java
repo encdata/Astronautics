@@ -132,6 +132,7 @@ final class CelestialFeatureRenderer {
             poseStack.mulPose(com.mojang.math.Axis.YP.rotation((float) Math.toRadians(visual.geometry().poleYaw())));
             poseStack.mulPose(com.mojang.math.Axis.XP.rotation((float) Math.toRadians(visual.geometry().polePitch())));
             poseStack.mulPose(com.mojang.math.Axis.ZP.rotation((float) Math.toRadians(visual.geometry().axialTilt())));
+            poseStack.scale(1.0f, (float) (1.0 - Math.clamp(visual.geometry().oblateness(), 0.0, 0.5)), 1.0f);
             if (visual.rotationPeriod() > 0.0) poseStack.mulPose(com.mojang.math.Axis.YP.rotation(visual.rotationAt(timeDays)));
             if (layer.rotationPeriod() > 0.0) {
                 poseStack.mulPose(com.mojang.math.Axis.YP.rotation(
@@ -156,9 +157,7 @@ final class CelestialFeatureRenderer {
                         Astronautics.MOD_ID, "celestial_cloud"));
                 if (shader == null) throw new IllegalStateException("Missing celestial cloud shader");
                 SpaceVec3 sun = CelestialLighting.dominantSun(position, suns);
-                Vector3f direction = sun == null ? new Vector3f(0.0f, 1.0f, 0.0f)
-                        : new Vector3f((float) (sun.x() - position.x()), (float) (sun.y() - position.y()),
-                        (float) (sun.z() - position.z())).normalize();
+                Vector3f direction = CelestialLighting.sunDirection(position, sun);
                 float irradiance = sun == null ? 0.0f
                         : (float) CelestialLighting.irradianceAt(position, sun);
                 CelestialShaderUniforms.setVector(shader, "SunDirection", direction);

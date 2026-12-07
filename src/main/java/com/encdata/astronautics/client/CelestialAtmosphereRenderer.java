@@ -41,7 +41,17 @@ final class CelestialAtmosphereRenderer {
         float shellRadius = (float) Math.max(1.0e-6,
                 radius + (atmosphere.radiusOffset() + 10.0) * renderScale);
         if (distance < 1.0e-5 || shellRadius / distance < 0.00002f) return;
-        String renderType = distance < shellRadius ? "celestial_atmosphere_inside" : "celestial_atmosphere";
+        var geometry = visual.geometry();
+        float polarScale = (float) (1.0 - Math.clamp(geometry.oblateness(), 0.0, 0.5));
+        Quaternionf orientation = new Quaternionf()
+                .rotateY((float) Math.toRadians(geometry.poleYaw()))
+                .rotateX((float) Math.toRadians(geometry.polePitch()))
+                .rotateZ((float) Math.toRadians(geometry.axialTilt()));
+        Vector3f cameraLocal = orientation.transformInverse(new Vector3f(
+                (float) -relative.x(), (float) -relative.y(), (float) -relative.z()));
+        cameraLocal.y /= polarScale;
+        String renderType = cameraLocal.length() < shellRadius
+                ? "celestial_atmosphere_inside" : "celestial_atmosphere";
         RenderType type = VeilRenderType.get(ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, renderType));
         if (type == null) return;
         VertexConsumer builder = bufferSource.getBuffer(type);
@@ -70,6 +80,8 @@ final class CelestialAtmosphereRenderer {
         int alpha = Math.clamp(Math.round(atmosphere.density() * 255.0f), 0, 255);
         poseStack.pushPose();
         poseStack.translate(relative.x(), relative.y(), relative.z());
+        poseStack.mulPose(orientation);
+        poseStack.scale(1.0f, polarScale, 1.0f);
         int color = atmosphere.color();
         drawShell(builder, poseStack, shellRadius, (float) radius, slices, rings,
                 ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f,
@@ -80,11 +92,10 @@ final class CelestialAtmosphereRenderer {
                     Astronautics.MOD_ID, "celestial_atmosphere"));
             if (shader != null) {
                 SpaceVec3 sun = CelestialLighting.dominantSun(position, suns);
-                Vector3f direction = sun == null ? new Vector3f(0.35f, 0.8f, 0.45f)
-                        : new Vector3f((float) (sun.x() - position.x()), (float) (sun.y() - position.y()),
-                        (float) (sun.z() - position.z())).normalize();
-                poseStack.last().pose().transformDirection(direction).normalize();
-                CelestialShaderUniforms.setVector(shader, "SunDirection", direction);
+                Vector3f sunLocal = orientation.transformInverse(CelestialLighting.sunDirection(position, sun));
+                sunLocal.y /= polarScale;
+                setVector(shader, "SunLocal", sunLocal.normalize());
+                setVector(shader, "CameraLocal", cameraLocal);
                 setVector(shader, "SunColor", CelestialLighting.starColor(sun));
                 setScattering(shader, atmosphere);
                 CelestialLighting.setHazeStrength(shader, position);
@@ -104,7 +115,7 @@ final class CelestialAtmosphereRenderer {
                     .setUv(shellRadius, parentRadius / shellRadius)
                     .setColor(Math.round(red * 255.0f), Math.round(green * 255.0f),
                             Math.round(blue * 255.0f), alpha)
-                    .setNormal(poseStack.last(), vertex.x(), vertex.y(), vertex.z());
+                    .setNormal(vertex.x(), vertex.y(), vertex.z());
         }
     }
 

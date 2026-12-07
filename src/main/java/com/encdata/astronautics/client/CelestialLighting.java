@@ -38,6 +38,16 @@ final class CelestialLighting {
 
     private CelestialLighting() {}
 
+    static Vector3f sunDirection(SpaceVec3 body, SpaceVec3 sun) {
+        if (body == null || sun == null) return new Vector3f(0.35f, 0.8f, 0.45f).normalize();
+        SpaceVec3 from = SOURCE_POSITIONS.getOrDefault(body, body);
+        SpaceVec3 to = SOURCE_POSITIONS.getOrDefault(sun, sun);
+        Vector3f direction = new Vector3f((float) (to.x() - from.x()), (float) (to.y() - from.y()),
+                (float) (to.z() - from.z()));
+        if (direction.lengthSquared() < 1.0e-12f) return new Vector3f(0.35f, 0.8f, 0.45f).normalize();
+        return direction.normalize();
+    }
+
     static void setSkyOrientation(Quaternionf orientation) {
         SKY_ORIENTATION.set(orientation);
     }
@@ -116,9 +126,7 @@ final class CelestialLighting {
         if (shader == null) throw new IllegalStateException("Missing celestial shader " + shaderId);
 
         SpaceVec3 sun = dominantSun(body, suns);
-        Vector3f sunDirection = sun == null ? new Vector3f(0.35f, 0.8f, 0.45f)
-                : new Vector3f((float) (sun.x() - body.x()), (float) (sun.y() - body.y()),
-                (float) (sun.z() - body.z())).normalize();
+        Vector3f sunDirection = sunDirection(body, sun);
         var lighting = visual.lighting();
         float irradiance = sun == null ? 0.0f : (float) irradianceAt(body, sun);
         setVector(shader, "SunDirection", sunDirection);
