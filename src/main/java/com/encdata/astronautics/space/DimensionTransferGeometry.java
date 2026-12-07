@@ -3,7 +3,6 @@ package com.encdata.astronautics.space;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import java.util.Collection;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
@@ -32,9 +31,7 @@ final class DimensionTransferGeometry {
 
     private static BlockPos plotOrigin(ServerSubLevel subLevel) {
         BlockPos minimum = subLevel.getPlot().getChunkMin().getWorldPosition();
-        ServerLevel level = subLevel.getLevel();
-        int centerY = (level.getMinBuildHeight() + level.getMaxBuildHeight()) / 2;
-        return new BlockPos(minimum.getX(), centerY, minimum.getZ());
+        return new BlockPos(minimum.getX(), 0, minimum.getZ());
     }
 
     static ServerSubLevel nearestInChain(

@@ -137,8 +137,19 @@ final class CelestialFeatureRenderer {
                 poseStack.mulPose(com.mojang.math.Axis.YP.rotation(
                         (float) ((timeDays / layer.rotationPeriod()) * Math.PI * 2.0)));
             }
+            Quaternionf shellOrientation = new Quaternionf()
+                    .rotateY((float) Math.toRadians(visual.geometry().poleYaw()))
+                    .rotateX((float) Math.toRadians(visual.geometry().polePitch()))
+                    .rotateZ((float) Math.toRadians(visual.geometry().axialTilt()));
+            if (visual.rotationPeriod() > 0.0) shellOrientation.rotateY(visual.rotationAt(timeDays));
+            if (layer.rotationPeriod() > 0.0) {
+                shellOrientation.rotateY((float) ((timeDays / layer.rotationPeriod()) * Math.PI * 2.0));
+            }
+            double distance = Math.sqrt(relative.x() * relative.x() + relative.y() * relative.y()
+                    + relative.z() * relative.z());
+            boolean near = CelestialBodyRenderer.projectedRadiusPixels(shellRadius, distance) > 6.7f;
             drawCloudShell(builder, poseStack, shellRadius, layer.opacity(), timeDays * layer.uSpeed(),
-                    timeDays * layer.vSpeed(), visual);
+                    timeDays * layer.vSpeed(), visual, near ? 128 : 32, near ? 64 : 16, shellOrientation);
             poseStack.popPose();
             if (bufferSource instanceof MultiBufferSource.BufferSource source) {
                 ShaderProgram shader = VeilRenderSystem.setShader(ResourceLocation.fromNamespaceAndPath(
@@ -152,6 +163,7 @@ final class CelestialFeatureRenderer {
                         : (float) CelestialLighting.irradianceAt(position, sun);
                 CelestialShaderUniforms.setVector(shader, "SunDirection", direction);
                 CelestialShaderUniforms.setFloat(shader, "SunIrradiance", irradiance);
+                CelestialLighting.setHaze(shader, position);
                 source.endBatch(type);
             }
         }
@@ -159,16 +171,19 @@ final class CelestialFeatureRenderer {
 
     private static void drawCloudShell(VertexConsumer builder, PoseStack poseStack, float radius, float opacity,
                                        double uOffset, double vOffset,
-                                       com.encdata.astronautics.space.CelestialVisualData visual) {
+                                       com.encdata.astronautics.space.CelestialVisualData visual,
+                                       int slices, int rings, Quaternionf orientation) {
         int alpha = Math.clamp(Math.round(opacity * 255.0f), 0, 255);
-        for (SphereVertex vertex : CelestialMeshCache.sphereMesh(32, 16)) {
+        Vector3f normal = new Vector3f();
+        for (SphereVertex vertex : CelestialMeshCache.sphereMesh(slices, rings)) {
+            orientation.transform(normal.set(vertex.x(), vertex.y(), vertex.z()));
             float u = vertex.u() + (float) uOffset;
             float textureU = visual.flipHorizontal() ? 1.0f - u : u;
             builder.addVertex(poseStack.last(), vertex.x() * radius, vertex.y() * radius,
                             vertex.z() * radius)
                     .setUv(textureU, vertex.v() + (float) vOffset)
                     .setColor(255, 255, 255, alpha)
-                    .setNormal(vertex.x(), vertex.y(), vertex.z());
+                    .setNormal(normal.x, normal.y, normal.z);
         }
     }
 }

@@ -5,6 +5,7 @@ import com.encdata.astronautics.server.AstronauticsPlayerTickHandler;
 import com.encdata.astronautics.space.AstronauticsDimensionTransfer;
 import com.encdata.astronautics.api.ship.AstronauticsShipApi;
 import com.encdata.astronautics.space.CelestialPositionResolver;
+import com.encdata.astronautics.space.PlanetTransitionService;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceGridAddress;
@@ -142,6 +143,10 @@ final class AstronauticsCommands {
         ServerLevel space = player.server.getLevel(SpaceConstants.SPACE_LEVEL);
         if (space == null) return 0;
         var state = Astronautics.SPACE_RUNTIME.addPlayer(player.getUUID());
+        if (SpaceCatalog.bodyForDimension(player.level().dimension()).isPresent()) {
+            ServerSubLevel ship = SpaceShipIntegration.findLiveShip(player, SpaceConstants.SHIP_SEARCH_DISTANCE);
+            return PlanetTransitionService.ascend(player, space, ship) ? 1 : 0;
+        }
         SpacePosition logicalDeparture = AstronauticsPlayerTickHandler.logicalSpaceExitPosition(player);
         SpaceVec3 departure = new SpaceVec3(
                 logicalDeparture.x(), logicalDeparture.y(), logicalDeparture.z());

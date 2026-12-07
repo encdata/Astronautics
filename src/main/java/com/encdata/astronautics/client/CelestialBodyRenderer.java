@@ -7,6 +7,7 @@ import com.encdata.astronautics.client.CelestialGalaxyCache.ResolvedGalaxy;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.CelestialVisualData;
 import com.encdata.astronautics.space.GalaxyData;
+import com.encdata.astronautics.space.PlanetTransitions;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
@@ -51,6 +52,7 @@ final class CelestialBodyRenderer {
         }
         List<SpaceVec3> suns = sunPositions(resolvedGalaxies);
         CelestialLighting.clearFrame();
+        float sunVisibility = applyGroundHaze(observer, observerSpace, resolvedGalaxies, partialTick);
         for (ResolvedGalaxy resolved : resolvedGalaxies) {
             GalaxyData galaxy = resolved.galaxy();
             var positions = resolved.positions();
@@ -78,7 +80,7 @@ final class CelestialBodyRenderer {
                 if (!denseLocalAtmosphere) {
                     if (star.visual().glow()) {
                         renderStarGlow(poseStack, bufferSource, star, positions.get(star.id()), observerSpace,
-                                suns, timeDays, resolved.renderScale(star.id()));
+                                suns, timeDays, resolved.renderScale(star.id()), sunVisibility);
                     }
                 }
                 renderGlowBodies(poseStack, bufferSource, star.bodies(), positions, resolved.renderScales(),
@@ -162,29 +164,55 @@ final class CelestialBodyRenderer {
             skyOrientation.transform(direction).normalize();
             transmission = AtmosphericLightTransmission.transmittance(observer, direction);
         }
+        float fade = vanillaSunFade(observer);
         var renderer = AstronauticsClientApi.stellarObjectRenderer(star.typeId());
         if (renderer == null) {
             CelestialSunRenderer.render(poseStack, bufferSource, star, position,
-                    observerSpace, false, cameraForward, timeSeconds, transmission, scale);
-        } else {
+                    observerSpace, false, cameraForward, timeSeconds, transmission, scale, fade);
+        } else if (fade > 0.0f) {
             renderer.render(new StellarObjectRenderContext(poseStack, bufferSource, star, position,
-                    observerSpace, suns, timeDays, scale, cameraForward, timeSeconds, transmission,
-                    false, StellarObjectRenderContext.RenderView.SKY));
+                    observerSpace, suns, timeDays, scale, cameraForward, timeSeconds,
+                    new Vector3f(transmission).mul(fade), false, StellarObjectRenderContext.RenderView.SKY));
         }
     }
 
     private static void renderStarGlow(PoseStack poseStack, MultiBufferSource bufferSource,
                                        GalaxyData.StarData star, SpaceVec3 position,
                                        SpaceVec3 observerSpace, List<SpaceVec3> suns,
-                                       double timeDays, double scale) {
+                                       double timeDays, double scale, float fade) {
+        if (fade <= 0.0f) return;
         var renderer = AstronauticsClientApi.stellarObjectRenderer(star.typeId());
         StellarObjectRenderContext context = new StellarObjectRenderContext(poseStack, bufferSource, star,
-                position, observerSpace, suns, timeDays, scale, null, 0.0f, new Vector3f(1.0f), true,
+                position, observerSpace, suns, timeDays, scale, null, 0.0f, new Vector3f(fade), true,
                 StellarObjectRenderContext.RenderView.SKY);
         if (renderer == null || !renderer.renderGlow(context)) {
             CelestialSunRenderer.render(poseStack, bufferSource, star, position,
-                    observerSpace, true, null, 0.0f, new Vector3f(1.0f), scale);
+                    observerSpace, true, null, 0.0f, new Vector3f(1.0f), scale, fade);
         }
+    }
+
+    private static float applyGroundHaze(Entity observer, SpaceVec3 observerSpace,
+                                         List<ResolvedGalaxy> galaxies, float partialTick) {
+        if (SpaceConstants.isSpace(observer.level())) return 1.0f;
+        CelestialBodyData body = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
+        if (body == null) return 1.0f;
+        float strength = (float) PlanetTransitions.groundHaze(body,
+                CelestialObserver.renderAltitude(observer, partialTick));
+        if (strength <= 0.0f) return 1.0f;
+        for (ResolvedGalaxy resolved : galaxies) {
+            SpaceVec3 position = resolved.positions().get(body.id());
+            if (position == null) continue;
+            float[] fog = RenderSystem.getShaderFogColor();
+            CelestialLighting.setGroundHaze(position, observerSpace, strength,
+                    body.visual().atmosphere().enabled() ? 1.0f : 0.0f, new Vector3f(fog[0], fog[1], fog[2]));
+            break;
+        }
+        return vanillaSunFade(observer);
+    }
+
+    private static float vanillaSunFade(Entity observer) {
+        if (SpaceCatalog.usesCustomSkybox(observer.level().dimension())) return 1.0f;
+        return 1.0f - CelestialLighting.groundHaze();
     }
 
     private static List<SpaceVec3> sunPositions(List<ResolvedGalaxy> galaxies) {

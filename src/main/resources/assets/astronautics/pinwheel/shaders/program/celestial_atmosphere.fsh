@@ -12,6 +12,7 @@ uniform vec3 SunColor;
 uniform vec4 ScatteringParams;
 uniform vec3 ScatteringLighting;
 uniform float PhysicalScattering;
+uniform vec4 HazeParams;
 
 out vec4 fragColor;
 
@@ -54,7 +55,7 @@ void main() {
         vec3 view = normalize(-viewPosition);
         float rim = pow(1.0 - max(dot(normal, view), 0.0), 1.65);
         float sunLight = 0.28 + 0.72 * max(dot(normal, sunDirection), 0.0);
-        float alpha = rim * vertexColor.a;
+        float alpha = rim * vertexColor.a * (1.0 - clamp(HazeParams.x, 0.0, 1.0));
         if (alpha < 0.002) discard;
         gl_FragDepth = max(gl_FragCoord.z - 0.00001, 0.0);
         fragColor = vec4(vertexColor.rgb * sunLight, alpha);
@@ -137,7 +138,7 @@ void main() {
     float limbWeight = pow(1.0 - surfaceFacing, 0.7);
     float inScatterWeight = mix(0.22, 1.0, limbWeight);
     radiance *= inScatterWeight;
-    alpha *= inScatterWeight;
+    alpha *= inScatterWeight * (1.0 - clamp(HazeParams.x, 0.0, 1.0));
     if (alpha < 0.002) discard;
 
 

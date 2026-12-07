@@ -31,6 +31,7 @@ public final class SpaceClientEvents {
                 SpaceSkyClient.shouldSuppressVanillaSky(minecraft.gameRenderer.getMainCamera()));
         CelestialMeshCache.preloadTick();
         CelestialRenderEvents.warmShader();
+        SpaceTransitionWarmup.tick(minecraft);
         if (minecraft.level == null) {
             CelestialRenderEvents.levelChanged(null);
             ReentryStateStore.clear();

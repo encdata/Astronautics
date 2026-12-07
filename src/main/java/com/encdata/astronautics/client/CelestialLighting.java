@@ -29,10 +29,51 @@ final class CelestialLighting {
     private static final Map<SpaceVec3, StarRenderData> ACTIVE_STARS = new HashMap<>();
     private static final Map<SpaceVec3, SpaceVec3> SOURCE_POSITIONS = new HashMap<>();
     private static final Map<SpaceVec3, Double> RENDER_SCALES = new HashMap<>();
+    private static final Quaternionf SKY_ORIENTATION = new Quaternionf();
+    private static final Vector3f HAZE_COLOR = new Vector3f();
+    private static final Vector3f HAZE_ORIGIN = new Vector3f();
+    private static SpaceVec3 hazeBody;
+    private static float hazeStrength;
+    private static float hazeBreakup;
 
     private CelestialLighting() {}
 
+    static void setSkyOrientation(Quaternionf orientation) {
+        SKY_ORIENTATION.set(orientation);
+    }
+
+    static void setSkyRotation(ShaderProgram shader) {
+        setVector(shader, "SkyRotation", SKY_ORIENTATION.x, SKY_ORIENTATION.y, SKY_ORIENTATION.z, SKY_ORIENTATION.w);
+    }
+
+    static void setGroundHaze(SpaceVec3 body, SpaceVec3 observer, float strength, float breakup, Vector3f color) {
+        hazeBody = body;
+        hazeStrength = strength;
+        hazeBreakup = breakup;
+        HAZE_COLOR.set(color);
+        HAZE_ORIGIN.set((float) (observer.x() - body.x()), (float) (observer.y() - body.y()),
+                (float) (observer.z() - body.z()));
+    }
+
+    static float groundHaze() {
+        return hazeStrength;
+    }
+
+    static void setHazeStrength(ShaderProgram shader, SpaceVec3 body) {
+        boolean active = hazeBody != null && hazeBody.equals(body);
+        setVector(shader, "HazeParams", active ? hazeStrength : 0.0f, hazeBreakup, 0.0f, 0.0f);
+    }
+
+    static void setHaze(ShaderProgram shader, SpaceVec3 body) {
+        setHazeStrength(shader, body);
+        setVector(shader, "HazeColor", HAZE_COLOR);
+        setVector(shader, "HazeOrigin", HAZE_ORIGIN);
+        setSkyRotation(shader);
+    }
+
     static void clearFrame() {
+        hazeBody = null;
+        hazeStrength = 0.0f;
         ACTIVE_OCCULTERS.clear();
         ACTIVE_STARS.clear();
         SOURCE_POSITIONS.clear();
@@ -87,6 +128,7 @@ final class CelestialLighting {
         setFloat(shader, "SunRadius", sun == null ? 0.0f : (float) starRadius(sun));
         setVector(shader, "LightingParams", (float) radius, lighting.ambient(), lighting.diffuse() * irradiance);
         if (!materialPass) setFloat(shader, "LightingEnabled", nightOnly ? 2.0f : enabled ? 1.0f : 0.0f);
+        setHaze(shader, body);
         if (materialPass) {
             setFloat(shader, "MaterialSpecular", lighting.specular());
             setFloat(shader, "MaterialRoughness", lighting.materialRoughness());

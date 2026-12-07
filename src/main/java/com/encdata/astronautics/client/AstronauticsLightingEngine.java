@@ -1,6 +1,7 @@
 package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.space.GalaxyData;
+import com.encdata.astronautics.space.PlanetTransitions;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceVec3;
@@ -25,13 +26,21 @@ public final class AstronauticsLightingEngine {
     public static AstronauticsLightingEngine instance() { return INSTANCE; }
 
     public void tick(Level currentLevel) {
-        if (currentLevel == null || (!SpaceConstants.isSpace(currentLevel)
-                && !SpaceCatalog.usesCustomSkybox(currentLevel.dimension()))) {
+        if (currentLevel == null) {
             clear();
             return;
         }
         Entity observer = Minecraft.getInstance().getCameraEntity();
         if (observer == null) return;
+        float strength = 1.0f;
+        if (!SpaceConstants.isSpace(currentLevel) && !SpaceCatalog.usesCustomSkybox(currentLevel.dimension())) {
+            strength = SpaceCatalog.isPlanetDimension(currentLevel.dimension())
+                    ? (float) PlanetTransitions.skyFade(observer.getY()) : 0.0f;
+            if (strength <= 0.0f) {
+                clear();
+                return;
+            }
+        }
         double timeDays = CelestialObserver.timeDays(currentLevel);
         SpaceVec3 receiver = CelestialObserver.universePosition(observer);
         Quaternionf celestialOrientation = CelestialObserver.skyOrientation(observer);
@@ -56,7 +65,7 @@ public final class AstronauticsLightingEngine {
                         .mul(AtmosphericLightTransmission.transmittance(observer, direction));
                 Candidate candidate = new Candidate(direction,
                         color,
-                        (float) Math.clamp(star.luminosity() / Math.max(1.0, distanceSquared) * 100_000.0, 0.05, 8.0));
+                        strength * (float) Math.clamp(star.luminosity() / Math.max(1.0, distanceSquared) * 100_000.0, 0.05, 8.0));
                 if (primary == null || candidate.brightness > primary.brightness) {
                     secondary = primary;
                     primary = candidate;

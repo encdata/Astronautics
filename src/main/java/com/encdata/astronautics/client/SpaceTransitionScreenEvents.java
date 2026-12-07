@@ -4,7 +4,6 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.space.SpaceConstants;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
-import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -18,8 +17,8 @@ public final class SpaceTransitionScreenEvents {
 
     @SubscribeEvent
     public static void register(RegisterDimensionTransitionScreenEvent event) {
-        event.registerConditionalEffect(Level.OVERWORLD, SpaceConstants.SPACE_LEVEL, InvisibleReceivingScreen::new);
-        event.registerConditionalEffect(SpaceConstants.SPACE_LEVEL, Level.OVERWORLD, InvisibleReceivingScreen::new);
+        event.registerIncomingEffect(SpaceConstants.SPACE_LEVEL, InvisibleReceivingScreen::new);
+        event.registerOutgoingEffect(SpaceConstants.SPACE_LEVEL, InvisibleReceivingScreen::new);
     }
 
     private static final class InvisibleReceivingScreen extends ReceivingLevelScreen {

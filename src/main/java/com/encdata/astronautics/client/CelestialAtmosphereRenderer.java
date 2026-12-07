@@ -87,6 +87,7 @@ final class CelestialAtmosphereRenderer {
                 CelestialShaderUniforms.setVector(shader, "SunDirection", direction);
                 setVector(shader, "SunColor", CelestialLighting.starColor(sun));
                 setScattering(shader, atmosphere);
+                CelestialLighting.setHazeStrength(shader, position);
             }
             source.endBatch(type);
         }

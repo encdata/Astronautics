@@ -2,6 +2,7 @@ package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
+import com.encdata.astronautics.space.PlanetTransitions;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceFlightPhysics;
@@ -53,8 +54,8 @@ public final class AtmosphereClientEvents {
             return;
         }
         double altitude = SpaceFlightPhysics.logicalAltitude(entity);
-        if (altitude < AstronauticsServerConfig.INSTANCE.gravityFadeStartBlocks()) return;
-        float fade = (float) SpaceFlightPhysics.gravityFade(altitude);
+        float fade = (float) PlanetTransitions.skyFade(altitude);
+        if (fade <= 0.0f) return;
         event.setRed(event.getRed() * (1.0f - fade));
         event.setGreen(event.getGreen() * (1.0f - fade));
         event.setBlue(event.getBlue() * (1.0f - fade));
@@ -92,12 +93,8 @@ public final class AtmosphereClientEvents {
         var dimension = observer.level().dimension();
         if (!SpaceCatalog.usesCustomSkybox(dimension) || !SpaceCatalog.isPlanetDimension(dimension)) return 0.0f;
 
-        var atmosphere = SpaceCatalog.bodyForDimension(dimension)
-                .map(body -> body.visual().atmosphere())
-                .orElse(null);
-        if (atmosphere == null || !atmosphere.enabled()) return 0.0f;
-
-        if (altitude >= AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks()) return 0.0f;
-        return 1.0f;
+        var body = SpaceCatalog.bodyForDimension(dimension).orElse(null);
+        if (body == null || !body.visual().atmosphere().enabled()) return 0.0f;
+        return (float) Math.clamp(2.0 * PlanetTransitions.groundHaze(body, altitude) - 1.0, 0.0, 1.0);
     }
 }

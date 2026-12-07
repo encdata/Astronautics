@@ -141,7 +141,6 @@ public final class Astronautics {
     private void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         CrewPushes.expire(server.getTickCount());
-        AstronauticsDimensionTransfer.tick();
         ServerLevel spaceLevel = server.getLevel(SpaceConstants.SPACE_LEVEL);
         if (spaceLevel != null) {
             SpaceShipActivation.tick(spaceLevel);

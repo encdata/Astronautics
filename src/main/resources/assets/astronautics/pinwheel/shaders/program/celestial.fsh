@@ -1,5 +1,6 @@
 uniform sampler2D Sampler0;
 #include astronautics:celestial_lighting
+#include astronautics:celestial_detail
 uniform vec3 SunDirection;
 uniform vec3 SunCenter;
 uniform float SunRadius;
@@ -9,17 +10,23 @@ uniform vec3 BlockerCenter;
 uniform float BlockerRadius;
 uniform vec3 RingNormal;
 uniform vec3 RingData;
+uniform vec4 SkyRotation;
+uniform vec4 HazeParams;
+uniform vec3 HazeColor;
+uniform vec3 HazeOrigin;
 
 in vec2 texCoord0;
 in vec4 vertexColor;
 in vec3 surfaceNormal;
+in vec3 renderPosition;
 
 out vec4 fragColor;
 
 void main() {
     vec4 albedo = texture(Sampler0, texCoord0);
+    float haze = celestialHazeCoverage(HazeParams, celestialToSpace(SkyRotation, renderPosition) + HazeOrigin);
     if (LightingEnabled < 0.5) {
-        fragColor = albedo * vertexColor;
+        fragColor = albedo * vertexColor * (1.0 - haze);
         return;
     }
     vec3 normal = normalize(surfaceNormal);
@@ -32,8 +39,8 @@ void main() {
     if (LightingEnabled > 1.5) {
         float night = clamp(1.0 - light, 0.0, 1.0);
         fragColor = vec4(albedo.rgb * vertexColor.rgb * night,
-                albedo.a * vertexColor.a * night);
+                albedo.a * vertexColor.a * night) * (1.0 - haze);
         return;
     }
-    fragColor = vec4(albedo.rgb * light, albedo.a * vertexColor.a);
+    fragColor = vec4(mix(albedo.rgb * light, HazeColor, haze), albedo.a * vertexColor.a);
 }

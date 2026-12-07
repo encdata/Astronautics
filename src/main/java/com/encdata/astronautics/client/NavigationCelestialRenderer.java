@@ -22,6 +22,7 @@ public final class NavigationCelestialRenderer {
 
     public static void beginFrame(Matrix4fc view, Matrix4fc projection, float pixelsPerRadian) {
         CelestialLighting.clearFrame();
+        CelestialLighting.setSkyOrientation(new Quaternionf());
         CelestialBodyRenderer.VIEW_MATRIX.set(view);
         CelestialBodyRenderer.CLIP_MATRIX.set(projection).mul(view);
         CelestialBodyRenderer.PIXELS_PER_RADIAN = pixelsPerRadian;

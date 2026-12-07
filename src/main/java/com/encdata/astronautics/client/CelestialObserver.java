@@ -6,6 +6,7 @@ import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.CelestialPositionResolver;
 import com.encdata.astronautics.space.GalaxyData;
+import com.encdata.astronautics.space.PlanetTransitions;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceFlightPhysics;
@@ -13,9 +14,11 @@ import com.encdata.astronautics.space.SpaceGridAddress;
 import com.encdata.astronautics.space.SpacePosition;
 import com.encdata.astronautics.space.SpaceVec3;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -26,7 +29,12 @@ final class CelestialObserver {
         Vec3 renderPosition = observer.getPosition(partialTick);
         SpaceVec3 observerPosition = renderPosition(observer, skyOrientation, renderPosition);
         Vec3 cameraOffset = camera.getPosition().subtract(renderPosition);
-        return observerPosition.add(new SpaceVec3(cameraOffset.x, cameraOffset.y, cameraOffset.z));
+        if (SpaceConstants.isSpace(observer.level())) {
+            return observerPosition.add(new SpaceVec3(cameraOffset.x, cameraOffset.y, cameraOffset.z));
+        }
+        Vector3f offset = skyOrientation.transformInverse(new Vector3f(
+                (float) cameraOffset.x, (float) cameraOffset.y, (float) cameraOffset.z));
+        return observerPosition.add(new SpaceVec3(offset.x, offset.y, offset.z));
     }
 
     static SpaceVec3 universePosition(Entity observer, float partialTick) {
@@ -65,17 +73,14 @@ final class CelestialObserver {
 
         double altitude = Math.max(0.0, position.y);
         int visibilityStart = AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks();
-        if (environment.customSkybox()) {
-            if (altitude < visibilityStart) return bodyPosition;
-            int spaceAltitude = AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks();
-            double progress = visibilityStart >= spaceAltitude ? 1.0
-                    : Math.clamp((altitude - visibilityStart) / (spaceAltitude - visibilityStart), 0.0, 1.0);
-            Vector3f ascentOffset = new Vector3f(0.0f,
-                    (float) (bodyData.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get() * progress), 0.0f);
-            skyOrientation(observer).transformInverse(ascentOffset);
-            return bodyPosition.add(new SpaceVec3(ascentOffset.x, ascentOffset.y, ascentOffset.z));
+        if (altitude < visibilityStart) {
+            return environment(bodyData).customSkybox() ? bodyPosition
+                    : bodyPosition.add(new SpaceVec3(position.x, position.y, position.z));
         }
-        return bodyPosition.add(new SpaceVec3(position.x, position.y, position.z));
+        Vector3f ascentOffset = new Vector3f(0.0f,
+                (float) PlanetTransitions.distanceFromCenter(bodyData, altitude), 0.0f);
+        skyOrientation(observer).transformInverse(ascentOffset);
+        return bodyPosition.add(new SpaceVec3(ascentOffset.x, ascentOffset.y, ascentOffset.z));
     }
 
     static SpaceVec3 universePosition(Entity observer) {
@@ -120,10 +125,13 @@ final class CelestialObserver {
     static Quaternionf skyOrientation(Entity observer) {
         var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
         if (bodyData == null) return new Quaternionf();
-        CelestialEnvironment environment = environment(bodyData);
-        if (!environment.customSkybox()) return new Quaternionf();
+        Level level = observer.level();
+        float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+        double altitude = Math.max(0.0, observer.getPosition(partialTick).y);
+        float weight = (float) PlanetTransitions.frameWeight(bodyData, altitude);
+        Quaternionf stored = SpaceSkyClient.planetFrame(level);
 
-        double timeDays = timeDays(observer.level());
+        double timeDays = timeDays(level);
         SpaceVec3 bodyPosition = null;
         SpaceVec3 sunPosition = null;
         for (CelestialGalaxyCache.ResolvedGalaxy resolved :
@@ -139,28 +147,18 @@ final class CelestialObserver {
             }
             break;
         }
-        if (bodyPosition == null || sunPosition == null) return new Quaternionf();
+        if (bodyPosition == null || sunPosition == null) {
+            return new Quaternionf().slerp(stored != null ? stored : new Quaternionf(), weight);
+        }
 
-        SpaceVec3 sunVector = sunPosition.subtract(bodyPosition);
-        Vector3f source = new Vector3f((float) sunVector.x(), (float) sunVector.y(), (float) sunVector.z());
-        if (source.lengthSquared() < 1.0e-8f) return new Quaternionf();
-        source.normalize();
+        Quaterniond base = PlanetTransitions.skyBase(bodyData, bodyPosition, sunPosition, timeDays,
+                level.getTimeOfDay(partialTick));
+        Quaternionf top = stored != null ? stored : toFloat(PlanetTransitions.poleFrame(base));
+        return new Quaternionf().slerp(top, weight).mul(toFloat(base));
+    }
 
-        String axisName = environment.skyRotationAxis().toLowerCase(java.util.Locale.ROOT);
-        Vector3f axis = switch (axisName) {
-            case "x" -> new Vector3f(1.0f, 0.0f, 0.0f);
-            case "y" -> new Vector3f(0.0f, 1.0f, 0.0f);
-            default -> new Vector3f(0.0f, 0.0f, 1.0f);
-        };
-
-        Vector3f horizon = axis.z != 0.0f ? new Vector3f(1.0f, 0.0f, 0.0f)
-                : new Vector3f(0.0f, 0.0f, 1.0f);
-
-        float dayAngle = bodyData.visual().rotationAt(timeDays);
-
-        Quaternionf faceSunAtHorizon = new Quaternionf().rotationTo(source, horizon);
-        Quaternionf rotateDay = new Quaternionf().rotateAxis(dayAngle, axis.x, axis.y, axis.z);
-        return rotateDay.mul(faceSunAtHorizon);
+    private static Quaternionf toFloat(Quaterniond value) {
+        return new Quaternionf((float) value.x, (float) value.y, (float) value.z, (float) value.w);
     }
 
     private static SpaceVec3 renderPosition(Entity observer, Quaternionf skyOrientation, Vec3 renderPosition) {
@@ -170,14 +168,9 @@ final class CelestialObserver {
             double altitude = Math.max(0.0, renderPosition.y);
             int visibilityStart = AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks();
             if (altitude >= visibilityStart) {
-                int spaceAltitude = AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks();
-                double progress = visibilityStart >= spaceAltitude ? 1.0
-                        : Math.clamp((altitude - visibilityStart) / (spaceAltitude - visibilityStart), 0.0, 1.0);
                 Vector3f ascentOffset = new Vector3f(0.0f,
-                        (float) (bodyData.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get() * progress), 0.0f);
-                if (environment.customSkybox()) {
-                    skyOrientation.transformInverse(ascentOffset);
-                }
+                        (float) PlanetTransitions.distanceFromCenter(bodyData, altitude), 0.0f);
+                skyOrientation.transformInverse(ascentOffset);
                 double timeDays = timeDays(observer.level());
                 SpaceVec3 planetPosition = CelestialGalaxyCache.bodyPosition(bodyData.id(), timeDays);
                 if (planetPosition != null) {

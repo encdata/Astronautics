@@ -43,11 +43,13 @@ final class DimensionTransferPassengers {
         Vec3 position = player.position();
         Vector3d localPosition = subLevel.logicalPose().transformPositionInverse(
                 JOMLConversion.toJOML(position));
+        Vector3d plotOffset = DimensionTransferGeometry.toPlotOffset(subLevel,
+                new Vec3(localPosition.x, localPosition.y, localPosition.z));
         Entity vehicle = player.getVehicle();
         BlockPos seatOffset = DimensionTransferSeats.createSeatPlotOffset(source, player, vehicle, subLevel);
-        return new Snapshot(player, subLevel.getUniqueId(), localPosition, vehicle, seatOffset);
+        return new Snapshot(player, subLevel.getUniqueId(), localPosition, plotOffset, vehicle, seatOffset);
     }
 
-    record Snapshot(ServerPlayer player, UUID subLevelId, Vector3d localPosition,
+    record Snapshot(ServerPlayer player, UUID subLevelId, Vector3d localPosition, Vector3d plotOffset,
                     Entity vehicle, BlockPos createSeatPlotOffset) {}
 }

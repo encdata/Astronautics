@@ -11,12 +11,14 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 
 import java.util.HashSet;
@@ -36,7 +38,6 @@ public final class AstronauticsDimensionTransfer {
 
     public static void beginShutdown() {
         shuttingDown = true;
-        DimensionTransferTracking.clear();
         PENDING_PLAYER_TRANSFERS.clear();
         Astronautics.LOGGER.info("Stopped Astronautics transfer work before world save");
     }
@@ -148,6 +149,18 @@ public final class AstronauticsDimensionTransfer {
         return null;
     }
 
+    static void rotateView(Entity entity, Quaterniondc rotation) {
+        if (rotation.equals(new Quaterniond(), 1.0e-9)) return;
+        Vec3 look = Vec3.directionFromRotation(entity.getXRot(), entity.getYRot());
+        Vector3d rotated = rotation.transform(new Vector3d(look.x, look.y, look.z));
+        double horizontal = Math.sqrt(rotated.x * rotated.x + rotated.z * rotated.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(-rotated.x, rotated.z));
+        float pitch = (float) Math.toDegrees(-Math.atan2(rotated.y, horizontal));
+        entity.setYRot(yaw);
+        entity.setXRot(Math.clamp(pitch, -90.0f, 90.0f));
+        entity.setYHeadRot(yaw);
+    }
+
     private static void restorePlayerTransferStage(ServerPlayer player, ServerLevel source,
                                                    double x, double y, double z, Vec3 movement,
                                                    boolean noGravity, SpaceGridAddress grid,
@@ -161,10 +174,6 @@ public final class AstronauticsDimensionTransfer {
         state.setLocalPosition(localPosition);
         SpaceGrids.set(player, grid);
         state.saveToPlayer(player);
-    }
-
-    public static void tick() {
-        if (!shuttingDown) DimensionTransferTracking.tick();
     }
 
     public static boolean transferShip(ServerPlayer trigger, ServerLevel destination,
@@ -182,6 +191,13 @@ public final class AstronauticsDimensionTransfer {
     public static boolean transferShip(ServerPlayer trigger, ServerLevel destination,
                                        SpaceVec3 destinationRoot, ServerSubLevel containing,
                                        SpacePosition logicalDestinationRoot) {
+        return transferShip(trigger, destination, destinationRoot, containing, logicalDestinationRoot,
+                new Quaterniond());
+    }
+
+    public static boolean transferShip(ServerPlayer trigger, ServerLevel destination,
+                                       SpaceVec3 destinationRoot, ServerSubLevel containing,
+                                       SpacePosition logicalDestinationRoot, Quaterniondc rotation) {
         if (containing == null || containing.isRemoved() || destination == null || destinationRoot == null
                 || !Double.isFinite(destinationRoot.x()) || !Double.isFinite(destinationRoot.y())
                 || !Double.isFinite(destinationRoot.z())) {
@@ -192,16 +208,19 @@ public final class AstronauticsDimensionTransfer {
                 || (trigger != null && trigger.level() != source)) {
             return false;
         }
+        Quaterniond transform = new Quaterniond(rotation).normalize();
         if (!SpaceGrids.isMainSpace(source)) {
-            return transferGroup(trigger, destination, destinationRoot, containing, logicalDestinationRoot);
+            return transferGroup(trigger, destination, destinationRoot, containing, logicalDestinationRoot,
+                    transform);
         }
         return SpaceGrids.within(SpaceGrids.simulationGrid(source, containing),
-                () -> transferGroup(trigger, destination, destinationRoot, containing, logicalDestinationRoot));
+                () -> transferGroup(trigger, destination, destinationRoot, containing, logicalDestinationRoot,
+                        transform));
     }
 
     private static boolean transferGroup(ServerPlayer trigger, ServerLevel destination,
                                          SpaceVec3 destinationRoot, ServerSubLevel containing,
-                                         SpacePosition logicalDestinationRoot) {
+                                         SpacePosition logicalDestinationRoot, Quaterniondc rotation) {
         ServerLevel source = containing.getLevel();
         if (shuttingDown || source == destination) return false;
 
@@ -245,16 +264,17 @@ public final class AstronauticsDimensionTransfer {
                 Map<UUID, SpacePosition> positions = new HashMap<>();
                 Vector3d sourceRoot = new Vector3d(containing.logicalPose().position());
                 for (ServerSubLevel subLevel : group) {
-                    Vector3d offset = new Vector3d(subLevel.logicalPose().position()).sub(sourceRoot);
+                    Vector3d offset = rotation.transform(
+                            new Vector3d(subLevel.logicalPose().position()).sub(sourceRoot));
                     positions.put(subLevel.getUniqueId(), logicalDestinationRoot.add(
                             new SpaceVec3(offset.x, offset.y, offset.z)));
                 }
                 transferred = SpaceGridPhysicsPipeline.withTransferPositions(positions, () ->
                         SubLevelWarper.warpConnectedSubLevels(
-                                containing, group, destination, target, new Quaterniond()));
+                                containing, group, destination, target, new Quaterniond(rotation)));
             } else {
                 transferred = SubLevelWarper.warpConnectedSubLevels(
-                        containing, group, destination, target, new Quaterniond());
+                        containing, group, destination, target, new Quaterniond(rotation));
             }
             if (transferred != group.size()) {
                 Astronautics.LOGGER.error("Dimensional Sable transferred {} of {} connected ship sublevels",
@@ -327,8 +347,12 @@ public final class AstronauticsDimensionTransfer {
                             + passenger.player().getUUID());
                 }
                 if (movedPlayer.level() != destination) {
-                    Vector3d passengerTarget = new Vector3d(destinationShip.logicalPose().position())
-                            .add(passenger.localPosition());
+                    Vector3d passengerTarget = destinationShip.logicalPose().transformPosition(
+                            DimensionTransferGeometry.destinationPlotPosition(destinationShip, passenger.plotOffset()),
+                            new Vector3d());
+                    if (!DimensionTransferSeats.isCreateSeat(passenger.vehicle())) {
+                        rotateView(movedPlayer, rotation);
+                    }
                     ServerPlayer newPlayer = changePlayerDimension(movedPlayer, destination,
                             new Vec3(passengerTarget.x, passengerTarget.y, passengerTarget.z));
                     if (newPlayer == null) {
@@ -337,6 +361,8 @@ public final class AstronauticsDimensionTransfer {
                                 + passenger.player().getUUID());
                     }
                     movedPlayer = newPlayer;
+                } else {
+                    rotateView(movedPlayer, rotation);
                 }
 
                 var state = Astronautics.SPACE_RUNTIME.addPlayer(movedPlayer.getUUID());
@@ -372,9 +398,10 @@ public final class AstronauticsDimensionTransfer {
                 }
 
                 SpaceGrids.syncPlayerPosition(movedPlayer);
+                movedPlayer.connection.send(new ClientboundSetEntityMotionPacket(movedPlayer));
             }
 
-            DimensionTransferTracking.schedule(destination, playerIds);
+            DimensionTransferTracking.resetNow(destination, playerIds);
             return true;
         } catch (RuntimeException exception) {
             boolean cleanedUp = cleanupPartialDestinationCopies(

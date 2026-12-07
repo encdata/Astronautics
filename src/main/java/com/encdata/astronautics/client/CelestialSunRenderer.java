@@ -28,6 +28,16 @@ final class CelestialSunRenderer {
                        SpaceVec3 observerSpace, boolean bloomOnly,
                        Vector3f cameraForward, float timeSeconds, Vector3fc atmosphereTransmission,
                        double renderScale) {
+        render(poseStack, bufferSource, star, position, observerSpace, bloomOnly, cameraForward, timeSeconds,
+                atmosphereTransmission, renderScale, 1.0f);
+    }
+
+    static void render(PoseStack poseStack, MultiBufferSource bufferSource,
+                       GalaxyData.StarData star, SpaceVec3 position,
+                       SpaceVec3 observerSpace, boolean bloomOnly,
+                       Vector3f cameraForward, float timeSeconds, Vector3fc atmosphereTransmission,
+                       double renderScale, float fade) {
+        if (fade <= 0.0f) return;
         if (position == null || star.radius() <= 0.0
                 || !(bufferSource instanceof MultiBufferSource.BufferSource source)) return;
         SpaceVec3 relative = position.subtract(observerSpace);
@@ -63,6 +73,7 @@ final class CelestialSunRenderer {
         CelestialShaderUniforms.setFloat(shader, "PlanetRadius", coreRadius);
         CelestialShaderUniforms.setFloat(shader, "BloomRadius", coronaRadius);
         CelestialShaderUniforms.setFloat(shader, "BloomPass", bloomOnly ? 1.0f : 0.0f);
+        CelestialShaderUniforms.setFloat(shader, "SunFade", fade);
 
         VertexConsumer builder = bufferSource.getBuffer(type);
         CelestialVolumeMesh.emitCube(builder, poseStack.last(), coreRadius * 1.8f);
@@ -70,7 +81,7 @@ final class CelestialSunRenderer {
         source.endBatch(type);
         if (!bloomOnly && star.visual().glow()) {
             renderFlare(poseStack, source, relative, distance, coreRadius * 1.95f,
-                    cameraForward, timeSeconds, tint);
+                    cameraForward, timeSeconds, new Vector3f(tint).mul(fade));
         }
     }
 

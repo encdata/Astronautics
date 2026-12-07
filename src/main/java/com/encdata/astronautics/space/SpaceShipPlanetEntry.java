@@ -1,18 +1,17 @@
 package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.Astronautics;
-import com.encdata.astronautics.config.AstronauticsServerConfig;
 import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import org.joml.Vector3d;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,7 +27,13 @@ public final class SpaceShipPlanetEntry {
         if (ships.isEmpty()) return;
 
         double timeDays = space.getDayTime() / 24000.0;
-        Map<ResourceLocation, SpaceVec3> bodyPositions = CelestialPositionResolver.resolveAll(timeDays);
+        Map<CelestialBodyData, SpacePosition> bodies = new LinkedHashMap<>();
+        for (CelestialBodyData body : SpaceCatalog.dimensionedBodies()) {
+            SpacePosition position = PlanetTransitions.bodyPosition(body, timeDays);
+            if (position != null) bodies.put(body, position);
+        }
+        if (bodies.isEmpty()) return;
+
         Set<UUID> attempted = null;
         for (ServerSubLevel ship : ships) {
             if (ship.isRemoved() || (attempted != null && attempted.contains(ship.getUniqueId()))) continue;
@@ -36,43 +41,34 @@ public final class SpaceShipPlanetEntry {
             double x = bounds.maxX() - bounds.minX();
             double y = bounds.maxY() - bounds.minY();
             double z = bounds.maxZ() - bounds.minZ();
-            double shipRadius = Math.sqrt(x * x + y * y + z * z) * 0.5;
-            Vector3d position = ship.logicalPose().position();
-            SpaceVec3 universe = SpaceProjection.shipPosition(ship).originFrame();
-            CelestialBodyData nearest = null;
-            double nearestDistance = Double.POSITIVE_INFINITY;
-            for (CelestialBodyData body : SpaceCatalog.dimensionedBodies()) {
-                SpaceVec3 bodyPosition = bodyPositions.get(body.id());
-                if (bodyPosition == null) continue;
-                double dx = universe.x() - bodyPosition.x();
-                double dy = universe.y() - bodyPosition.y();
-                double dz = universe.z() - bodyPosition.z();
-                double distance = dx * dx + dy * dy + dz * dz;
-                double radius = body.radius()
-                        + AstronauticsServerConfig.INSTANCE.planetEntryClearance.get() + shipRadius;
-                if (distance <= radius * radius && distance < nearestDistance) {
-                    nearest = body;
-                    nearestDistance = distance;
+            double reach = Math.sqrt(x * x + y * y + z * z) * 0.5 + 8.0;
+            SpacePosition shipPosition = SpaceProjection.shipPosition(ship);
+            for (var entry : bodies.entrySet()) {
+                CelestialBodyData body = entry.getKey();
+                SpacePosition bodyPosition = entry.getValue();
+                double entryDistance = PlanetTransitions.entryDistance(body);
+                if (PlanetTransitions.distance(bodyPosition, shipPosition) > entryDistance + reach) continue;
+                SpacePosition reference = PlanetTransitionService.reference(space, ship);
+                if (PlanetTransitions.distance(bodyPosition, reference) > entryDistance) continue;
+
+                ResourceKey<Level> destinationKey = ResourceKey.create(
+                        Registries.DIMENSION, body.dimension().orElseThrow());
+                ServerLevel destination = space.getServer().getLevel(destinationKey);
+                if (destination == null) break;
+                if (attempted == null) attempted = new HashSet<>();
+                attempted.add(ship.getUniqueId());
+                for (var connected : SubLevelHelper.getConnectedChain(ship)) {
+                    attempted.add(connected.getUniqueId());
                 }
-            }
-            if (nearest == null) continue;
-            ResourceKey<Level> destinationKey = ResourceKey.create(
-                    Registries.DIMENSION, nearest.dimension().orElseThrow());
-            ServerLevel destination = space.getServer().getLevel(destinationKey);
-            if (destination == null) continue;
-            if (attempted == null) attempted = new HashSet<>();
-            attempted.add(ship.getUniqueId());
-            for (var connected : SubLevelHelper.getConnectedChain(ship)) {
-                attempted.add(connected.getUniqueId());
-            }
-            for (var dependency : SubLevelHelper.getLoadingDependencyChain(ship)) {
-                attempted.add(dependency.getUniqueId());
-            }
-            SpaceVec3 arrival = new SpaceVec3(0.5,
-                    AstronauticsServerConfig.INSTANCE.planetArrivalYBlocks(), 0.5);
-            if (AstronauticsDimensionTransfer.transferShip(null, destination, arrival, ship)) {
-                Astronautics.LOGGER.info("Ship {} entered {} from {}", ship.getUniqueId(),
-                        destination.dimension().location(), position);
+                for (var dependency : SubLevelHelper.getLoadingDependencyChain(ship)) {
+                    attempted.add(dependency.getUniqueId());
+                }
+                Vector3d position = new Vector3d(ship.logicalPose().position());
+                if (PlanetTransitionService.descendShip(null, ship, body, destination, bodyPosition, reference)) {
+                    Astronautics.LOGGER.info("Ship {} entered {} from {}", ship.getUniqueId(),
+                            destination.dimension().location(), position);
+                }
+                break;
             }
         }
     }

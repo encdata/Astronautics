@@ -8,6 +8,7 @@ uniform float BloomRadius;
 uniform float BloomPass;
 uniform vec3 SunTint;
 uniform vec3 CameraLocalPos;
+uniform float SunFade;
 
 const float DENSITY = 4.0;
 const float SCATTERING_STRENGTH = 1.0;
@@ -94,7 +95,7 @@ void main() {
     if (BloomPass > 0.5) {
         if (hitsCore) discard;
         if (alpha < 0.0001) discard;
-        fragColor = vec4(toneMap(color), clamp(alpha, 0.0, 1.0));
+        fragColor = vec4(toneMap(color) * SunFade, clamp(alpha, 0.0, 1.0));
         return;
     }
 
@@ -109,5 +110,5 @@ void main() {
     if (alpha < 0.0001) discard;
     float coreExposure = 1.0;
     if (hitsCore) coreExposure = 1.4;
-    fragColor = vec4(toneMap(color * coreExposure), clamp(alpha, 0.0, 1.0));
+    fragColor = vec4(toneMap(color * coreExposure), clamp(alpha * SunFade, 0.0, 1.0));
 }

@@ -78,6 +78,7 @@
     "SpaceGrabUseMixin",
     "HandleHoldersAccessor",
     "SimulatedHandleHoldMixin",
-    "VeilFramebufferStackMixin"
+    "VeilFramebufferStackMixin",
+    "SeatTransferOverlayMixin"
   ]
 }

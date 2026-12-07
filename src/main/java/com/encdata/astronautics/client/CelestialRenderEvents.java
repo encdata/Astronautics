@@ -140,7 +140,9 @@ public final class CelestialRenderEvents {
                 new Matrix4f(cameraMatrices.getInverseProjectionMatrix()).mul(currentProjection));
         CelestialBodyRenderer.PIXELS_PER_RADIAN = Math.max(1.0f,
                 Math.abs(farProjection.m11()) * Minecraft.getInstance().getWindow().getHeight() * 0.5f);
-        CelestialBodyRenderer.CLIP_MATRIX.set(farProjection).mul(modelView);
+        Quaternionf skyOrientation = CelestialObserver.skyOrientation(observer);
+        CelestialLighting.setSkyOrientation(skyOrientation);
+        CelestialBodyRenderer.CLIP_MATRIX.set(farProjection).mul(modelView).rotate(skyOrientation);
         CelestialBodyRenderer.VIEW_MATRIX.set(modelView);
         gameRenderer.resetProjectionMatrix(farProjection);
 
@@ -148,7 +150,6 @@ public final class CelestialRenderEvents {
             try (ByteBufferBuilder builder = new ByteBufferBuilder(256)) {
                 MultiBufferSource.BufferSource celestialBuffers = MultiBufferSource.immediate(builder);
                 PoseStack celestialPose = new PoseStack();
-                Quaternionf skyOrientation = CelestialObserver.skyOrientation(observer);
                 celestialPose.mulPose(skyOrientation);
                 cameraMatrices.update(farProjection, modelView,
                         camera.getPosition().x, camera.getPosition().y, camera.getPosition().z);

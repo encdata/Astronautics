@@ -3,6 +3,7 @@ package com.encdata.astronautics.client;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.space.AtmosphereData;
 import com.encdata.astronautics.space.CelestialBodyData;
+import com.encdata.astronautics.space.PlanetTransitions;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceFlightPhysics;
 import net.minecraft.world.entity.Entity;
@@ -27,13 +28,19 @@ public final class AtmosphericLightTransmission {
     }
 
     public static float alignSkyBrightness(Entity observer, float vanillaBrightness) {
-        if (observer == null || !SpaceCatalog.usesCustomSkybox(observer.level().dimension())) {
-            return vanillaBrightness;
+        if (observer == null) return vanillaBrightness;
+        float brightness = vanillaBrightness;
+        if (SpaceCatalog.usesCustomSkybox(observer.level().dimension())) {
+            SunState sun = sunState(observer);
+            if (sun != null) {
+                float daylight = Math.clamp((sun.direction().y + 0.12f) / 0.24f, 0.0f, 1.0f);
+                brightness = daylight * daylight * (3.0f - 2.0f * daylight);
+            }
         }
-        SunState sun = sunState(observer);
-        if (sun == null) return vanillaBrightness;
-        float daylight = Math.clamp((sun.direction().y + 0.12f) / 0.24f, 0.0f, 1.0f);
-        return daylight * daylight * (3.0f - 2.0f * daylight);
+        if (SpaceCatalog.isPlanetDimension(observer.level().dimension())) {
+            brightness *= 1.0f - (float) PlanetTransitions.skyFade(observer.getY());
+        }
+        return brightness;
     }
 
     public static Vector3f filterSkyLight(Entity observer, Vector3f skyLight) {

@@ -57,7 +57,7 @@
       {
         "texture": "astronautics:textures/celestial/earth_clouds.jpg",
         "type": "clouds",
-        "opacity": 0.3,
+        "opacity": 0.6,
         "rotation_period": 1.0,
         "radius_offset": 3.0,
         "u_speed": 0.004

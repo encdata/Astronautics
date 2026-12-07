@@ -8,6 +8,7 @@ import com.encdata.astronautics.network.BreathabilitySyncPayload;
 import com.encdata.astronautics.network.GrabPayload;
 import com.encdata.astronautics.network.NavigationTableAccessPayload;
 import com.encdata.astronautics.network.OrientationPayload;
+import com.encdata.astronautics.network.PlanetFrameSyncPayload;
 import com.encdata.astronautics.network.ReentryStatePayload;
 import com.encdata.astronautics.network.ReentryStateStore;
 import com.encdata.astronautics.network.ShipPushPayload;
@@ -78,6 +79,12 @@ public final class AstronauticsNetworkSync {
                 ReentryStatePayload.TYPE,
                 ReentryStatePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ReentryStateStore.put(payload)));
+        registrar.playToClient(
+                PlanetFrameSyncPayload.TYPE,
+                PlanetFrameSyncPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        com.encdata.astronautics.client.SpaceSkyClient.setPlanetFrame(
+                                payload.dimension(), payload.orientation())));
         registrar.playToClient(
                 NavigationTableAccessPayload.TYPE,
                 NavigationTableAccessPayload.STREAM_CODEC,
