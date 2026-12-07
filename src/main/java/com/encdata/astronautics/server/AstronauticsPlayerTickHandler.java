@@ -219,37 +219,6 @@ public final class AstronauticsPlayerTickHandler {
         if (spaceLevel == null) spaceLevel = player.serverLevel();
         var reconnectShipId = AstronauticsDimensionTransfer.reconnectSeatShipId(player);
         var shipId = reconnectShipId == null ? state.shipId() : reconnectShipId;
-        if (shipId != null) {
-            ServerSubLevel ship = SpaceShipActivation.findOrLoadShip(spaceLevel, shipId);
-            if (ship == null && SpaceGrids.isMainSpace(spaceLevel)
-                    && !SpaceShipActivation.storageIndexReady()) {
-                return PlotRecovery.WAITING;
-            }
-            if (ship != null) {
-                Vector3d local = new Vector3d(state.localPosition().x(),
-                        state.localPosition().y(), state.localPosition().z());
-                Vector3d target = ship.logicalPose().transformPosition(local);
-                if (player.serverLevel() != ship.getLevel()) {
-                    ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
-                            player, ship.getLevel(), new Vec3(target.x, target.y, target.z));
-                    if (moved == null) return PlotRecovery.WAITING;
-                    player = moved;
-                } else {
-                    SpaceGrids.moveToFrame(player, target.x, target.y, target.z);
-                }
-
-                SpacePosition position = playerSpacePosition(player, ship, state,
-                        new Vec3(target.x, target.y, target.z));
-                player.setDeltaMovement(Vec3.ZERO);
-                player.setNoGravity(true);
-                state.setShipId(shipId);
-                state.setSpacePosition(position);
-                state.saveToPlayer(player);
-                SpaceGrids.set(player, SpaceGrids.simulationGrid(ship.getLevel(), ship));
-                AstronauticsDimensionTransfer.restorePlayerSeat(player);
-                return PlotRecovery.RECOVERED;
-            }
-        }
 
         SpacePosition fallbackPosition = state.spacePosition();
         ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
@@ -258,7 +227,45 @@ public final class AstronauticsPlayerTickHandler {
         moved.stopRiding();
         moved.setDeltaMovement(Vec3.ZERO);
         moved.setNoGravity(true);
+        SpaceEntityState.set(moved, fallbackPosition);
+
+        if (shipId != null) {
+            ServerSubLevel ship = SpaceShipActivation.findOrLoadShip(spaceLevel, shipId);
+            if (ship != null) {
+                Vector3d local = new Vector3d(state.localPosition().x(),
+                        state.localPosition().y(), state.localPosition().z());
+                Vector3d target = ship.logicalPose().transformPosition(local);
+                ServerPlayer shipPlayer = moved;
+                if (moved.serverLevel() != ship.getLevel()) {
+                    shipPlayer = AstronauticsDimensionTransfer.changePlayerDimension(
+                            moved, ship.getLevel(), new Vec3(target.x, target.y, target.z));
+                    if (shipPlayer == null) {
+                        state.detachFromShip();
+                        state.setSpacePosition(fallbackPosition);
+                        state.saveToPlayer(moved);
+                        AstronauticsDimensionTransfer.clearReconnectSeat(moved);
+                        return PlotRecovery.RECOVERED;
+                    }
+                    shipPlayer.setDeltaMovement(Vec3.ZERO);
+                    shipPlayer.setNoGravity(true);
+                } else {
+                    SpaceGrids.moveToFrame(moved, target.x, target.y, target.z);
+                }
+
+                SpacePosition position = playerSpacePosition(shipPlayer, ship, state,
+                        new Vec3(target.x, target.y, target.z));
+                state.setShipId(shipId);
+                state.setSpacePosition(position);
+                state.saveToPlayer(shipPlayer);
+                SpaceGrids.set(shipPlayer, SpaceGrids.simulationGrid(ship.getLevel(), ship));
+                AstronauticsDimensionTransfer.restorePlayerSeat(shipPlayer);
+                return PlotRecovery.RECOVERED;
+            }
+        }
+
         state.detachFromShip();
+        state.setSpacePosition(fallbackPosition);
+        state.saveToPlayer(moved);
         SpaceEntityState.set(moved, fallbackPosition);
         AstronauticsDimensionTransfer.clearReconnectSeat(moved);
         return PlotRecovery.RECOVERED;
