@@ -19,6 +19,7 @@ import com.encdata.astronautics.space.SpaceGridLevelFactory;
 import com.encdata.astronautics.space.SpaceGridShipData;
 import com.encdata.astronautics.space.SpaceGridShipState;
 import com.encdata.astronautics.space.SpaceGrids;
+import com.encdata.astronautics.space.SpaceEntityState;
 import com.encdata.astronautics.space.SpacePlayerState;
 import com.encdata.astronautics.space.SpaceShipIntegration;
 import com.encdata.astronautics.space.SpaceShipActivation;
@@ -250,16 +251,15 @@ public final class AstronauticsPlayerTickHandler {
             }
         }
 
+        SpacePosition fallbackPosition = state.spacePosition();
         ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
-                player, spaceLevel, Vec3.ZERO);
+                player, spaceLevel, new Vec3(fallbackPosition.x(), fallbackPosition.y(), fallbackPosition.z()));
         if (moved == null) return PlotRecovery.WAITING;
         moved.stopRiding();
         moved.setDeltaMovement(Vec3.ZERO);
         moved.setNoGravity(true);
         state.detachFromShip();
-        state.setSpacePosition(SpacePosition.ORIGIN);
-        state.saveToPlayer(moved);
-        SpaceGrids.set(moved, SpaceGridAddress.ORIGIN);
+        SpaceEntityState.set(moved, fallbackPosition);
         AstronauticsDimensionTransfer.clearReconnectSeat(moved);
         return PlotRecovery.RECOVERED;
     }

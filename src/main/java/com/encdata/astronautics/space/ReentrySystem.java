@@ -33,7 +33,7 @@ public final class ReentrySystem {
     private record ShipState(ReentryState reentry, long lastSeen,
                              ReentrySurfaceGeometry.CachedFaces surface) {}
     private record NearestAtmosphere(CelestialBodyData body, GalaxyData galaxy,
-                                     SpaceVec3 position, double distanceSquared) {}
+                                     SpaceVec3 position, double distance) {}
     private record AtmosphereCandidate(CelestialBodyData body, GalaxyData galaxy, SpaceVec3 position) {}
     private record AtmosphereSnapshot(Map<ResourceLocation, GalaxyData> galaxies, long timeBits,
                                       List<AtmosphereCandidate> candidates) {}
@@ -60,6 +60,10 @@ public final class ReentrySystem {
 
     private static ReentryState evaluate(Level level, Vec3 position, Vec3 velocity) {
         boolean planetDimension = SpaceCatalog.isPlanetDimension(level.dimension());
+        if (!isFinite(position) || !isFinite(velocity)) {
+            return ReentryState.inactive(planetDimension, position, Double.POSITIVE_INFINITY,
+                    Double.POSITIVE_INFINITY, velocity);
+        }
         if (planetDimension) {
             double altitude = Math.max(0.0, position.y);
             Vec3 inward = new Vec3(0.0, -1.0, 0.0);
@@ -88,7 +92,7 @@ public final class ReentrySystem {
         }
 
         CelestialBodyData nearestBody = nearest.body();
-        double nearestDistance = Math.sqrt(nearest.distanceSquared());
+        double nearestDistance = nearest.distance();
         Vec3 inward = new Vec3(nearest.position().x() - position.x,
                 nearest.position().y() - position.y, nearest.position().z() - position.z);
         if (inward.lengthSqr() < 1.0e-10) {
@@ -98,12 +102,22 @@ public final class ReentrySystem {
         double dt = 1.0 / 24000.0;
         SpaceVec3 before = CelestialPositionResolver.resolveBody(nearestBody.id(), nearest.galaxy(), timeDays - dt);
         SpaceVec3 after = CelestialPositionResolver.resolveBody(nearestBody.id(), nearest.galaxy(), timeDays + dt);
+        if (before == null || after == null || !isFinite(before) || !isFinite(after)) {
+            return ReentryState.inactive(false, position, nearestDistance, Double.POSITIVE_INFINITY, velocity);
+        }
         Vec3 planetVelocity = new Vec3((after.x() - before.x()) / 2.0,
                 (after.y() - before.y()) / 2.0, (after.z() - before.z()) / 2.0);
         Vec3 relativeVelocity = velocity.subtract(planetVelocity);
+        if (!isFinite(relativeVelocity)) {
+            return ReentryState.inactive(false, position, nearestDistance, Double.POSITIVE_INFINITY, velocity);
+        }
         double altitude = Math.max(0.0, nearestDistance - nearestBody.radius());
         double atmosphereHeight = Math.max(1.0, nearestBody.visual().atmosphere().height());
         double distanceToAtmosphere = nearestDistance - nearestBody.radius() - atmosphereHeight;
+        if (!Double.isFinite(altitude) || !Double.isFinite(distanceToAtmosphere)) {
+            return ReentryState.inactive(false, position, Double.POSITIVE_INFINITY,
+                    Double.POSITIVE_INFINITY, velocity);
+        }
         double inwardSpeed = relativeVelocity.dot(inward);
         double density = atmosphericDensity(nearestBody, altitude);
         boolean active = distanceToAtmosphere <= AstronauticsServerConfig.INSTANCE.spaceReentryEntryRange.get()
@@ -125,18 +139,30 @@ public final class ReentrySystem {
     }
 
     private static NearestAtmosphere nearestAtmosphere(double timeDays, Vec3 observer) {
+        if (!isFinite(observer)) return null;
         NearestAtmosphere nearest = null;
         for (AtmosphereCandidate candidate : atmospheresAt(timeDays).candidates()) {
+            if (!isFinite(candidate.position())) continue;
             double dx = candidate.position().x() - observer.x;
             double dy = candidate.position().y() - observer.y;
             double dz = candidate.position().z() - observer.z;
-            double distanceSquared = dx * dx + dy * dy + dz * dz;
-            if (nearest == null || distanceSquared < nearest.distanceSquared()) {
+            if (!Double.isFinite(dx) || !Double.isFinite(dy) || !Double.isFinite(dz)) continue;
+            double distance = Math.hypot(Math.hypot(dx, dy), dz);
+            if (!Double.isFinite(distance)) continue;
+            if (nearest == null || distance < nearest.distance()) {
                 nearest = new NearestAtmosphere(candidate.body(), candidate.galaxy(),
-                        candidate.position(), distanceSquared);
+                        candidate.position(), distance);
             }
         }
         return nearest;
+    }
+
+    private static boolean isFinite(Vec3 vector) {
+        return Double.isFinite(vector.x) && Double.isFinite(vector.y) && Double.isFinite(vector.z);
+    }
+
+    private static boolean isFinite(SpaceVec3 vector) {
+        return Double.isFinite(vector.x()) && Double.isFinite(vector.y()) && Double.isFinite(vector.z());
     }
 
     private static AtmosphereSnapshot atmospheresAt(double timeDays) {

@@ -39,7 +39,8 @@ public final class PlanetTransitionService {
         if (bodyPosition == null) return false;
 
         Quaterniondc toSpace = toSpace(player, body);
-        SpacePosition reference = PlanetTransitions.exitReference(bodyPosition, body, player.getY(), toSpace);
+        SpacePosition reference = PlanetTransitions.exitReference(bodyPosition, body,
+                AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks(), toSpace);
         if (ship != null) {
             Vector3dc root = ship.logicalPose().position();
             SpacePosition logicalRoot = PlanetTransitions.exitRoot(reference, player.position(),
