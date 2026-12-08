@@ -48,6 +48,9 @@ final class CelestialFeatureRenderer {
                     .rotateZ((float) Math.toRadians(ring.tilt() + visual.geometry().axialTilt()))
                     .rotateY(rotation);
             SpaceVec3 sun = CelestialLighting.dominantSun(position, suns);
+            Vector3f ringNormal = orientation.transform(new Vector3f(0.0f, 1.0f, 0.0f));
+            CelestialRingParticleRenderer.ParticlePatch particlePatch = CelestialRingParticleRenderer.particlePatch(
+                    orientation, relative, ring.innerRadius(), ring.outerRadius(), renderScale);
             float inner = (float) (ring.innerRadius() * renderScale);
             float outer = (float) (ring.outerRadius() * renderScale);
             int alpha = Math.clamp(Math.round(ring.opacity() * 255.0f), 0, 255);
@@ -104,8 +107,25 @@ final class CelestialFeatureRenderer {
                     CelestialShaderUniforms.setFloat(shader, "RingTransmission", ring.transmission());
                     CelestialShaderUniforms.setFloat(shader, "RingAmbient", visual.lighting().ambient());
                     CelestialShaderUniforms.setFloat(shader, "RingDiffuse", visual.lighting().diffuse());
+                    CelestialShaderUniforms.setVector(shader, "RingNormal", ringNormal);
+                    if (particlePatch == null) {
+                        CelestialShaderUniforms.setVector(shader, "NearPatchCenter", 0.0f, 0.0f, 0.0f);
+                        CelestialShaderUniforms.setFloat(shader, "NearPatchRadius", 0.0f);
+                        CelestialShaderUniforms.setFloat(shader, "NearPatchFade", 0.0f);
+                    } else {
+                        Vector3f patchCenter = orientation.transform(new Vector3f(particlePatch.center()))
+                                .add((float) relative.x(), (float) relative.y(), (float) relative.z());
+                        CelestialShaderUniforms.setVector(shader, "NearPatchCenter", patchCenter);
+                        CelestialShaderUniforms.setFloat(shader, "NearPatchRadius",
+                                (float) (CelestialRingParticleRenderer.PARTICLE_PATCH_RADIUS * renderScale));
+                        CelestialShaderUniforms.setFloat(shader, "NearPatchFade", particlePatch.fade());
+                    }
                 }
                 source.endBatch(type);
+            }
+            if (frontHalf && particlePatch != null) {
+                CelestialRingParticleRenderer.render(position, relative, sun, ring, visual, orientation,
+                        particlePatch, renderScale, radius);
             }
         }
     }

@@ -7,6 +7,10 @@ uniform float BodyRadius;
 uniform float RingTransmission;
 uniform float RingAmbient;
 uniform float RingDiffuse;
+uniform vec3 RingNormal;
+uniform vec3 NearPatchCenter;
+uniform float NearPatchRadius;
+uniform float NearPatchFade;
 in vec2 texCoord0;
 in vec4 vertexColor;
 in vec3 surfaceNormal;
@@ -23,7 +27,13 @@ float parentShadow(vec3 origin, vec3 direction) {
 
 void main() {
     vec4 ring = texture(Sampler0, texCoord0);
-    if (ring.a * vertexColor.a < 0.03) discard;
+    vec3 patchOffset = renderPosition - NearPatchCenter;
+    float patchDistance = length(patchOffset - RingNormal * dot(patchOffset, RingNormal));
+    float patchCoverage = NearPatchRadius > 0.0
+            ? 1.0 - smoothstep(NearPatchRadius * 0.65, NearPatchRadius, patchDistance)
+            : 0.0;
+    float alpha = ring.a * vertexColor.a * (1.0 - patchCoverage * NearPatchFade);
+    if (alpha < 0.03) discard;
     vec3 lightDirection = normalize(SunDirection);
     float faceToSun = dot(normalize(surfaceNormal), lightDirection);
     float incidence = abs(faceToSun);
@@ -35,5 +45,5 @@ void main() {
     float directLight = sqrt(incidence) * scattering * solarExposure * max(RingDiffuse, 0.0);
     float parentOcclusion = parentShadow(renderPosition - BodyRenderPosition, lightDirection);
     vec3 illumination = SunColor * directLight * parentOcclusion + vec3(max(RingAmbient, 0.0));
-    fragColor = vec4(ring.rgb * illumination, ring.a * vertexColor.a);
+    fragColor = vec4(ring.rgb * illumination, alpha);
 }

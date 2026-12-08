@@ -1,0 +1,5 @@
+{
+  "vertex": "astronautics:celestial_ring_particles",
+  "fragment": "astronautics:celestial_ring_particles",
+  "required_features": ["shader_storage"]
+}

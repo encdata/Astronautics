@@ -267,7 +267,7 @@ final class CelestialBodyRenderer {
                                              SpaceVec3 observerSpace, List<SpaceVec3> suns, double scale) {
         radius *= scale;
         if (!visual.atmosphere().enabled()
-                || !isPlanetVisible(position, radius, visual, observerSpace)) return;
+                || !isPlanetVisible(position, radius, visual, observerSpace, scale)) return;
         CelestialAtmosphereRenderer.render(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, scale);
     }
@@ -298,7 +298,8 @@ final class CelestialBodyRenderer {
     private static void renderDefaultGlow(CelestialBodyRenderContext context) {
         CelestialVisualData visual = context.body().visual();
         double radius = context.body().radius() * context.renderScale();
-        if (!visual.glow() || !isPlanetVisible(context.position(), radius, visual, context.observerPosition())) return;
+        if (!visual.glow() || !isPlanetVisible(context.position(), radius, visual,
+                context.observerPosition(), context.renderScale())) return;
         CelestialSurfaceRenderer.renderBodyPass(context.poseStack(), context.bufferSource(), context.position(),
                 radius, visual, context.observerPosition(), context.suns(), context.timeDays(),
                 true, true, false);
@@ -315,7 +316,7 @@ final class CelestialBodyRenderer {
         double timeDays = context.timeDays();
         double scale = context.renderScale();
         radius *= scale;
-        if (!isPlanetVisible(position, radius, visual, observerSpace)) return;
+        if (!isPlanetVisible(position, radius, visual, observerSpace, scale)) return;
         CelestialFeatureRenderer.renderRings(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, timeDays, false, scale);
         CelestialSurfaceRenderer.renderBodyPass(poseStack, bufferSource, position, radius, visual,
@@ -336,14 +337,18 @@ final class CelestialBodyRenderer {
 
     private static boolean isPlanetVisible(SpaceVec3 position, double radius,
                                            CelestialVisualData visual,
-                                           SpaceVec3 observerSpace) {
+                                           SpaceVec3 observerSpace, double renderScale) {
         if (position == null) return false;
 
         if (celestialSkyActive()) return true;
         double atmosphereRadius = visual.atmosphere().enabled()
                 ? visual.atmosphere().height() + visual.atmosphere().radiusOffset()
                 : 0.0;
-        double bound = Math.max(1.0e-6, radius + atmosphereRadius);
+        double ringRadius = 0.0;
+        for (var ring : visual.geometry().rings()) {
+            ringRadius = Math.max(ringRadius, ring.outerRadius() * renderScale);
+        }
+        double bound = Math.max(1.0e-6, Math.max(radius + atmosphereRadius, ringRadius));
         SpaceVec3 relative = position.subtract(observerSpace);
 
         double distanceSquared = relative.x() * relative.x()

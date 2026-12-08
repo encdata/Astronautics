@@ -1,0 +1,4 @@
+{
+  "compute": "astronautics:celestial_ring_particles_cull",
+  "required_features": ["compute", "shader_storage"]
+}

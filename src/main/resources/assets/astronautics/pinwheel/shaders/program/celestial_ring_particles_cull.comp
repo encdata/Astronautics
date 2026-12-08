@@ -1,0 +1,33 @@
+#version 430 core
+
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer CandidateParticles {
+    float particleData[];
+};
+
+layout(std430, binding = 1) writeonly buffer VisibleParticles {
+    uint visibleParticles[];
+};
+
+layout(std430, binding = 2) buffer DrawCommand {
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int baseVertex;
+    uint baseInstance;
+} command;
+
+uniform float RingDensity;
+
+void main() {
+    uint particleIndex = gl_GlobalInvocationID.x;
+    uint candidateCount = uint(particleData.length()) / 13u;
+    if (particleIndex >= candidateCount) return;
+
+    float lodThreshold = particleData[int(particleIndex) * 13 + 12];
+    if (lodThreshold > RingDensity) return;
+
+    uint outputIndex = atomicAdd(command.instanceCount, 1u);
+    visibleParticles[outputIndex] = particleIndex;
+}
