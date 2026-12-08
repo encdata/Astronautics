@@ -48,9 +48,6 @@ final class CelestialFeatureRenderer {
                     .rotateZ((float) Math.toRadians(ring.tilt() + visual.geometry().axialTilt()))
                     .rotateY(rotation);
             SpaceVec3 sun = CelestialLighting.dominantSun(position, suns);
-            Vector3f sunDirection = sun == null ? new Vector3f(0.35f, 0.8f, 0.45f)
-                    : new Vector3f((float) (sun.x() - position.x()), (float) (sun.y() - position.y()),
-                    (float) (sun.z() - position.z())).normalize();
             float inner = (float) (ring.innerRadius() * renderScale);
             float outer = (float) (ring.outerRadius() * renderScale);
             int alpha = Math.clamp(Math.round(ring.opacity() * 255.0f), 0, 255);
@@ -96,11 +93,17 @@ final class CelestialFeatureRenderer {
                 ShaderProgram shader = VeilRenderSystem.setShader(ResourceLocation.fromNamespaceAndPath(
                         Astronautics.MOD_ID, "celestial_ring"));
                 if (shader != null) {
-                    CelestialShaderUniforms.setVector(shader, "SunDirection", sunDirection);
+                    CelestialShaderUniforms.setVector(shader, "SunDirection",
+                            CelestialLighting.sunDirection(position, sun));
+                    CelestialShaderUniforms.setVector(shader, "SunColor", CelestialLighting.starColor(sun));
+                    CelestialShaderUniforms.setFloat(shader, "SunIrradiance", sun == null ? 0.0f
+                            : (float) CelestialLighting.irradianceAt(position, sun));
                     CelestialShaderUniforms.setVector(shader, "BodyRenderPosition", (float) relative.x(),
                             (float) relative.y(), (float) relative.z());
                     CelestialShaderUniforms.setFloat(shader, "BodyRadius", (float) radius);
                     CelestialShaderUniforms.setFloat(shader, "RingTransmission", ring.transmission());
+                    CelestialShaderUniforms.setFloat(shader, "RingAmbient", visual.lighting().ambient());
+                    CelestialShaderUniforms.setFloat(shader, "RingDiffuse", visual.lighting().diffuse());
                 }
                 source.endBatch(type);
             }

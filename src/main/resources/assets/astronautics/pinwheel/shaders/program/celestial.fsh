@@ -1,4 +1,5 @@
 uniform sampler2D Sampler0;
+uniform sampler2D Sampler1;
 #include astronautics:celestial_lighting
 #include astronautics:celestial_detail
 uniform vec3 SunDirection;
@@ -9,7 +10,7 @@ uniform float LightingEnabled;
 uniform vec3 BlockerCenter;
 uniform float BlockerRadius;
 uniform vec3 RingNormal;
-uniform vec3 RingData;
+uniform vec4 RingData;
 uniform vec4 SkyRotation;
 uniform vec4 HazeParams;
 uniform vec3 HazeColor;
@@ -33,7 +34,7 @@ void main() {
     float diffuse = max(dot(normal, normalize(SunDirection)), 0.0);
     vec3 surface = normal * LightingParams.x;
     float bodyShadow = celestialEclipseTransmission(surface, SunCenter, SunRadius, BlockerCenter, BlockerRadius);
-    float ringShadow = celestialRingShadow(surface, normalize(SunDirection), RingNormal, RingData);
+    float ringShadow = celestialRingShadow(surface, normalize(SunDirection), RingNormal, RingData, Sampler1);
     float shadow = bodyShadow * ringShadow;
     float light = LightingParams.y + LightingParams.z * diffuse * shadow;
     if (LightingEnabled > 1.5) {

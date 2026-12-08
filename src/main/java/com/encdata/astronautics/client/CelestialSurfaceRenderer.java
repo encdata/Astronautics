@@ -39,9 +39,10 @@ final class CelestialSurfaceRenderer {
         boolean materialPass = !bloomPass && !emissivePass && normalTexture != null && specularTexture != null;
         String renderTypeName = bloomPass ? "celestial_glow" : emissivePass ? "celestial_emissive"
                 : materialPass ? "celestial_material" : "celestial";
-        Object[] renderParams = materialPass
-                ? new Object[]{texture, normalTexture, specularTexture}
-                : new Object[]{texture};
+        ResourceLocation ringProfile = visual.geometry().rings().isEmpty()
+                ? texture : visual.geometry().rings().getFirst().texture();
+        Object[] renderParams = materialPass ? new Object[]{texture, normalTexture, specularTexture, ringProfile}
+                : bloomPass || emissivePass ? new Object[]{texture} : new Object[]{texture, ringProfile};
         RenderType celestialType = VeilRenderType.get(
                 ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, renderTypeName), renderParams);
         if (celestialType == null) return;

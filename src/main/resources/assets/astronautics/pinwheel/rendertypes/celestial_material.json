@@ -15,7 +15,8 @@
       "textures": [
         { "texture": "%1$s", "blur": true, "mipmap": true },
         { "texture": "%2$s", "blur": true, "mipmap": true },
-        { "texture": "%3$s", "blur": true, "mipmap": true }
+        { "texture": "%3$s", "blur": true, "mipmap": true },
+        { "texture": "%4$s", "blur": true, "mipmap": true }
       ]
     },
     {

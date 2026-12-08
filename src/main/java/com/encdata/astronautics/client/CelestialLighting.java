@@ -154,7 +154,7 @@ final class CelestialLighting {
 
         if (visual.geometry().rings().isEmpty()) {
             setVector(shader, "RingNormal", 0.0f, 1.0f, 0.0f);
-            setVector(shader, "RingData", 0.0f, 0.0f, 0.0f);
+            setVector(shader, "RingData", 0.0f, 0.0f, 0.0f, 0.0f);
         } else {
             var ring = visual.geometry().rings().getFirst();
             double scale = renderScale(body);
@@ -166,7 +166,7 @@ final class CelestialLighting {
             setVector(shader, "RingNormal", ringNormal);
             setVector(shader, "RingData", (float) (ring.innerRadius() * scale),
                     (float) (ring.outerRadius() * scale),
-                    ring.shadowDensity());
+                    ring.shadowDensity(), ring.selfShadowStrength() * visual.lighting().ringShadowStrength());
         }
     }
 

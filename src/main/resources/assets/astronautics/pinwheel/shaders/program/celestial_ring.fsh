@@ -1,8 +1,12 @@
 uniform sampler2D Sampler0;
 uniform vec3 SunDirection;
+uniform vec3 SunColor;
+uniform float SunIrradiance;
 uniform vec3 BodyRenderPosition;
 uniform float BodyRadius;
 uniform float RingTransmission;
+uniform float RingAmbient;
+uniform float RingDiffuse;
 in vec2 texCoord0;
 in vec4 vertexColor;
 in vec3 surfaceNormal;
@@ -14,7 +18,7 @@ float parentShadow(vec3 origin, vec3 direction) {
     float along = dot(toCenter, direction);
     if (along <= 0.0) return 1.0;
     float miss = length(toCenter - direction * along);
-    return miss < BodyRadius ? 0.0 : 1.0;
+    return smoothstep(BodyRadius * 0.93, BodyRadius * 1.07, miss);
 }
 
 void main() {
@@ -22,13 +26,14 @@ void main() {
     if (ring.a * vertexColor.a < 0.03) discard;
     vec3 lightDirection = normalize(SunDirection);
     float faceToSun = dot(normalize(surfaceNormal), lightDirection);
-    float frontLight = max(faceToSun, 0.0);
-    float backLight = max(-faceToSun, 0.0) * RingTransmission;
-    float density = max(ring.a, dot(ring.rgb, vec3(0.299, 0.587, 0.114)));
-    float opticalDepth = max(density, 0.02);
-    float incidence = max(abs(faceToSun), 0.08);
-    float transmission = exp(-opticalDepth / incidence);
-    float directLight = frontLight * (1.0 - transmission) + backLight * transmission;
+    float incidence = abs(faceToSun);
+    float opticalDepth = -log(clamp(RingTransmission, 0.001, 1.0)) * ring.a;
+    float transmission = exp(-opticalDepth / max(incidence, 0.04));
+    float scattering = faceToSun >= 0.0 ? 1.0 - transmission
+            : max(transmission, 0.12) * (1.0 - transmission);
+    float solarExposure = sqrt(clamp(SunIrradiance, 0.0, 1.0));
+    float directLight = sqrt(incidence) * scattering * solarExposure * max(RingDiffuse, 0.0);
     float parentOcclusion = parentShadow(renderPosition - BodyRenderPosition, lightDirection);
-    fragColor = vec4(ring.rgb * directLight * parentOcclusion, vertexColor.a);
+    vec3 illumination = SunColor * directLight * parentOcclusion + vec3(max(RingAmbient, 0.0));
+    fragColor = vec4(ring.rgb * illumination, ring.a * vertexColor.a);
 }

@@ -34,8 +34,9 @@ float celestialEclipseTransmission(vec3 surface, vec3 sunCenter, float sunRadius
     return clamp(1.0 - covered, 0.0, 1.0);
 }
 
-float celestialRingShadow(vec3 surface, vec3 lightDirection, vec3 ringNormal, vec3 ringData) {
-    if (ringData.z <= 0.0 || ringData.y <= ringData.x) return 1.0;
+float celestialRingShadow(vec3 surface, vec3 lightDirection, vec3 ringNormal, vec4 ringData,
+                          sampler2D ringProfile) {
+    if (ringData.z <= 0.0 || ringData.w <= 0.0 || ringData.y <= ringData.x) return 1.0;
     vec3 normal = normalize(ringNormal);
     float incidence = dot(normal, lightDirection);
     if (abs(incidence) < 1.0e-4) return 1.0;
@@ -44,5 +45,12 @@ float celestialRingShadow(vec3 surface, vec3 lightDirection, vec3 ringNormal, ve
     vec3 hit = surface + lightDirection * distance;
     float radialDistance = length(hit - normal * dot(hit, normal));
     if (radialDistance < ringData.x || radialDistance > ringData.y) return 1.0;
-    return exp(-ringData.z / max(abs(incidence), 0.08));
+    float radialPosition = (radialDistance - ringData.x) / (ringData.y - ringData.x);
+    float profileDensity = texture(ringProfile, vec2(radialPosition, 0.5)).a;
+    float edgeWidth = max((ringData.y - ringData.x) * 0.015, 1.0e-4);
+    float edgeFade = smoothstep(0.0, edgeWidth,
+            min(radialDistance - ringData.x, ringData.y - radialDistance));
+    float opticalDepth = ringData.z * profileDensity * edgeFade;
+    float transmission = exp(-opticalDepth / max(abs(incidence), 0.08));
+    return mix(1.0, transmission, clamp(ringData.w, 0.0, 1.0));
 }
