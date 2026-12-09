@@ -18,7 +18,7 @@
     "block.astronautics.ship_computer": "Bordcomputer",
     "key.categories.astronautics": "astronautics",
     "block.astronautics.navigation_table": "Navigationstisch",
-    "gui.astronautics.navigation.empty": "Keine Himmelskörper geladen.",
+    "gui.astronautics.navigation.empty": "Keine Himmelskörper geladen",
     "gui.astronautics.navigation.kind.star": "Stern",
     "gui.astronautics.navigation.kind.planet": "Planet",
     "gui.astronautics.navigation.kind.moon": "Mond",
