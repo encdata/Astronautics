@@ -30,7 +30,7 @@ float parentShadow(vec3 origin, vec3 direction) {
 void main() {
     vec4 ring = texture(Sampler0, ringUv);
     float patchEdge = 1.0 - smoothstep(PatchRadius * 0.8, PatchRadius, patchDistance);
-    if (ring.a < densityThreshold || opacityThreshold > RingOpacity * RingFade * patchEdge) discard;
+    if (ring.a <= densityThreshold || opacityThreshold > RingOpacity * RingFade * patchEdge) discard;
     vec3 lightDirection = normalize(SunDirection);
     float diffuse = max(dot(normalize(surfaceNormal), lightDirection), 0.0);
     float directLight = sqrt(clamp(SunIrradiance, 0.0, 1.0)) * diffuse * max(RingDiffuse, 0.0);

@@ -11,6 +11,7 @@ layout(location = 7) in vec2 InstanceRingUv;
 layout(location = 8) in float InstanceDensityThreshold;
 layout(location = 9) in float InstanceOpacityThreshold;
 layout(location = 10) in float InstanceLodThreshold;
+layout(location = 11) in float InstanceAngularSpeed;
 
 uniform vec3 BodyRenderPosition;
 uniform vec4 RingRotation;
@@ -19,6 +20,8 @@ uniform float CubeSize;
 uniform vec3 PatchCenterLocal;
 uniform float PatchRadius;
 uniform float RingDensity;
+uniform float SimulationTimeSeconds;
+uniform float ReferenceAngularSpeed;
 
 out vec2 texCoord0;
 out vec4 vertexColor;
@@ -39,13 +42,20 @@ void main() {
     ringUv = InstanceRingUv;
     densityThreshold = InstanceDensityThreshold;
     opacityThreshold = InstanceOpacityThreshold;
-    patchDistance = length(InstancePosition.xz - PatchCenterLocal.xz);
+    float orbitalAngle = mod((InstanceAngularSpeed - ReferenceAngularSpeed) * SimulationTimeSeconds,
+            6.28318530718);
+    vec3 instancePosition = InstancePosition;
+    float orbitalCos = cos(orbitalAngle);
+    float orbitalSin = sin(orbitalAngle);
+    instancePosition.xz = vec2(orbitalCos * instancePosition.x + orbitalSin * instancePosition.z,
+            -orbitalSin * instancePosition.x + orbitalCos * instancePosition.z);
+    patchDistance = length(instancePosition.xz - PatchCenterLocal.xz);
     if (InstanceLodThreshold > RingDensity
             || patchDistance > PatchRadius + CubeSize * InstanceSize) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
     }
-    vec3 ringPosition = rotateByQuaternion(RingRotation, InstancePosition * RingScale);
+    vec3 ringPosition = rotateByQuaternion(RingRotation, instancePosition * RingScale);
     vec3 cubeCenter = BodyRenderPosition + ringPosition;
     vec3 cubeOffset = rotateByQuaternion(InstanceRotation,
             Position * InstanceSize * CubeSize * RingScale);

@@ -31,7 +31,7 @@ const float LAND_DETAIL_HEIGHT = 0.0009;
 const float WAVE_DETAIL_HEIGHT = 0.00002;
 
 void main() {
-    vec3 albedo = texture(Sampler0, texCoord0).rgb;
+    vec3 albedo = celestialSharpen(Sampler0, texCoord0).rgb;
     float ocean = texture(Sampler2, texCoord0).r;
     float land = 1.0 - ocean;
     vec3 geometricNormal = normalize(surfaceNormal);

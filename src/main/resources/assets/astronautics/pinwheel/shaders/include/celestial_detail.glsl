@@ -5,6 +5,31 @@ vec3 celestialToSpace(vec4 rotation, vec3 value) {
     return value + rotation.w * twice + cross(axis, twice);
 }
 
+vec4 celestialSharpen(sampler2D source, vec2 uv) {
+    vec2 dx = dFdx(uv);
+    vec2 dy = dFdy(uv);
+    vec4 center = textureGrad(source, uv, dx, dy);
+    vec3 left = textureGrad(source, uv - dx, dx, dy).rgb;
+    vec3 right = textureGrad(source, uv + dx, dx, dy).rgb;
+    vec3 up = textureGrad(source, uv - dy, dx, dy).rgb;
+    vec3 down = textureGrad(source, uv + dy, dx, dy).rgb;
+    vec3 average = (left + right + up + down) * 0.25;
+    vec4 neighborLuminance = vec4(dot(left, vec3(0.2126, 0.7152, 0.0722)),
+            dot(right, vec3(0.2126, 0.7152, 0.0722)),
+            dot(up, vec3(0.2126, 0.7152, 0.0722)),
+            dot(down, vec3(0.2126, 0.7152, 0.0722)));
+    float centerLuma = dot(center.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float minimumLuma = min(centerLuma, min(min(neighborLuminance.x, neighborLuminance.y),
+            min(neighborLuminance.z, neighborLuminance.w)));
+    float maximumLuma = max(centerLuma, max(max(neighborLuminance.x, neighborLuminance.y),
+            max(neighborLuminance.z, neighborLuminance.w)));
+    float contrast = maximumLuma - minimumLuma;
+    float footprint = max(length(dx), length(dy));
+    float strength = 0.35 * (1.0 - smoothstep(0.08, 0.35, contrast))
+            * (1.0 - smoothstep(0.025, 0.20, footprint));
+    return vec4(clamp(center.rgb + (center.rgb - average) * strength, 0.0, 1.0), center.a);
+}
+
 vec3 celestialSphereDirection(vec2 uv) {
     float longitude = uv.x * 6.28318530718;
     float latitude = (0.5 - uv.y) * 3.14159265359;

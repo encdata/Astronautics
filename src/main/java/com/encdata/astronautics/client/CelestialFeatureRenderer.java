@@ -24,7 +24,8 @@ final class CelestialFeatureRenderer {
     static void renderRings(PoseStack poseStack, MultiBufferSource bufferSource, SpaceVec3 position,
                             double radius, com.encdata.astronautics.space.CelestialVisualData visual,
                             SpaceVec3 observerSpace, List<SpaceVec3> suns, double timeDays,
-                            boolean frontHalf, double renderScale) {
+                            boolean frontHalf, double renderScale, double bodyMass,
+                            double modelBodyRadius, double surfaceGravity) {
         if (position == null) return;
         for (var ring : visual.geometry().rings()) {
             RenderType type = VeilRenderType.get(ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID,
@@ -125,7 +126,8 @@ final class CelestialFeatureRenderer {
             }
             if (frontHalf && particlePatch != null) {
                 CelestialRingParticleRenderer.render(position, relative, sun, ring, visual, orientation,
-                        particlePatch, renderScale, radius);
+                        particlePatch, renderScale, radius, timeDays, bodyMass,
+                        modelBodyRadius, surfaceGravity);
             }
         }
     }

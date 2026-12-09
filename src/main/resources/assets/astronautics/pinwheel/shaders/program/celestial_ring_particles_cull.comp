@@ -22,10 +22,10 @@ uniform float RingDensity;
 
 void main() {
     uint particleIndex = gl_GlobalInvocationID.x;
-    uint candidateCount = uint(particleData.length()) / 13u;
+    uint candidateCount = uint(particleData.length()) / 14u;
     if (particleIndex >= candidateCount) return;
 
-    float lodThreshold = particleData[int(particleIndex) * 13 + 12];
+    float lodThreshold = particleData[int(particleIndex) * 14 + 12];
     if (lodThreshold > RingDensity) return;
 
     uint outputIndex = atomicAdd(command.instanceCount, 1u);

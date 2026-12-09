@@ -24,7 +24,7 @@ in vec3 renderPosition;
 out vec4 fragColor;
 
 void main() {
-    vec4 albedo = texture(Sampler0, texCoord0);
+    vec4 albedo = celestialSharpen(Sampler0, texCoord0);
     float haze = celestialHazeCoverage(HazeParams, celestialToSpace(SkyRotation, renderPosition) + HazeOrigin);
     if (LightingEnabled < 0.5) {
         fragColor = albedo * vertexColor * (1.0 - haze);

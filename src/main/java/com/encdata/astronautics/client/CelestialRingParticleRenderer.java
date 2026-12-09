@@ -1,9 +1,11 @@
 package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.space.BlackHolePhysics;
 import com.encdata.astronautics.space.CelestialRingData;
 import com.encdata.astronautics.space.CelestialVisualData;
 import com.encdata.astronautics.space.SpaceVec3;
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -16,10 +18,13 @@ import foundry.veil.api.client.render.rendertype.VeilRenderType;
 import foundry.veil.api.client.render.shader.program.ShaderProgram;
 import foundry.veil.api.client.render.vertex.VertexArray;
 import foundry.veil.api.client.render.vertex.VertexArrayBuilder;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Quaternionf;
@@ -33,7 +38,8 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 final class CelestialRingParticleRenderer {
-    private static final int INSTANCE_STRIDE = 52;
+    private static final int INSTANCE_FLOATS = 14;
+    private static final int INSTANCE_STRIDE = INSTANCE_FLOATS * Float.BYTES;
     private static final int PARTICLES_PER_TILE = 640;
     private static final int TILE_SAMPLE_STRIDE = 11;
     private static final double TILE_SIZE = 4.0;
@@ -41,8 +47,10 @@ final class CelestialRingParticleRenderer {
     private static final double MAX_DETAIL_DISTANCE = 2000.0;
     private static final double MAX_DISTANCE = 3000.0;
     private static final double MAX_LOD_SCALE = 15.0;
+    private static final double SIMULATION_SECONDS_PER_DAY = 1200.0;
     private static final int MAX_CACHED_TILES = 256;
     private static final int MAX_CACHED_PATCHES = 4;
+    private static final int MAX_CACHED_ALPHA_TEXTURES = 16;
     private static final int COMPUTE_GROUP_SIZE = 256;
     private static final int MAX_TILE_RANGE = (int) Math.ceil(PARTICLE_PATCH_RADIUS / TILE_SIZE) + 1;
     private static final int MAX_INSTANCE_COUNT =
@@ -60,6 +68,15 @@ final class CelestialRingParticleRenderer {
             };
     private static final Map<RingKey, GpuPatch> GPU_PATCHES =
             new LinkedHashMap<RingKey, GpuPatch>(MAX_CACHED_PATCHES, 0.75f, true);
+    private static final AlphaTexture MISSING_ALPHA_TEXTURE = new AlphaTexture(0, 0, new byte[0]);
+    private static final Map<ResourceLocation, AlphaTexture> ALPHA_TEXTURES =
+            new LinkedHashMap<ResourceLocation, AlphaTexture>(MAX_CACHED_ALPHA_TEXTURES, 0.75f, true) {
+
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<ResourceLocation, AlphaTexture> eldest) {
+                    return this.size() > MAX_CACHED_ALPHA_TEXTURES;
+                }
+            };
     private static ByteBuffer instanceData =
             MemoryUtil.memAlloc(INSTANCE_STRIDE * MAX_INSTANCE_COUNT);
     private static final ResourceLocation CULL_SHADER;
@@ -75,7 +92,11 @@ final class CelestialRingParticleRenderer {
             Quaternionf ringOrientation,
             ParticlePatch patch,
             double renderScale,
-            double bodyRadius) {
+            double bodyRadius,
+            double timeDays,
+            double bodyMass,
+            double modelBodyRadius,
+            double surfaceGravity) {
         if (patch == null || patch.fade() <= 0.0f || renderScale <= 0.0) {
             return;
         }
@@ -84,7 +105,8 @@ final class CelestialRingParticleRenderer {
         int centerTileX = (int) Math.floor(patchCenterX / TILE_SIZE);
         int centerTileZ = (int) Math.floor(patchCenterZ / TILE_SIZE);
         RingKey key =
-                new RingKey(ring.texture(), ring.innerRadius(), ring.outerRadius(), ring.thickness());
+                new RingKey(ring.texture(), ring.innerRadius(), ring.outerRadius(), ring.thickness(),
+                        bodyMass, modelBodyRadius, surfaceGravity);
         GpuPatch patchMesh = getGpuPatch(key);
         if (patchMesh.centerTileX != centerTileX || patchMesh.centerTileZ != centerTileZ) {
             uploadPatch(patchMesh, key, centerTileX, centerTileZ, patchCenterX, patchCenterZ);
@@ -143,6 +165,12 @@ final class CelestialRingParticleRenderer {
                 (float) ringOrientation.z,
                 (float) ringOrientation.w);
         CelestialShaderUniforms.setFloat(shader, "RingScale", (float) renderScale);
+        CelestialShaderUniforms.setFloat(shader, "SimulationTimeSeconds",
+                (float) (timeDays * SIMULATION_SECONDS_PER_DAY));
+        double referenceAngularSpeed = ring.rotationPeriod() > 0.0
+                ? Math.PI * 2.0 / (ring.rotationPeriod() * SIMULATION_SECONDS_PER_DAY)
+                : 0.0;
+        CelestialShaderUniforms.setFloat(shader, "ReferenceAngularSpeed", (float) referenceAngularSpeed);
         CelestialShaderUniforms.setFloat(shader, "CubeSize", (float) (0.125f * patch.lodScale()));
         CelestialShaderUniforms.setVector(
                 shader, "PatchCenterLocal", (float) patchCenterX, 0.0f, (float) patchCenterZ);
@@ -269,7 +297,8 @@ final class CelestialRingParticleRenderer {
                 .setVertexAttribute(7, 2, 2, VertexArrayBuilder.DataType.FLOAT, false, 32)
                 .setVertexAttribute(8, 2, 1, VertexArrayBuilder.DataType.FLOAT, false, 40)
                 .setVertexAttribute(9, 2, 1, VertexArrayBuilder.DataType.FLOAT, false, 44)
-                .setVertexAttribute(10, 2, 1, VertexArrayBuilder.DataType.FLOAT, false, 48);
+                .setVertexAttribute(10, 2, 1, VertexArrayBuilder.DataType.FLOAT, false, 48)
+                .setVertexAttribute(11, 2, 1, VertexArrayBuilder.DataType.FLOAT, false, 52);
         VertexArray.unbind();
         return new GpuPatch(vertexArray, instanceBuffer, visibleBuffer, commandBuffer);
     }
@@ -288,6 +317,9 @@ final class CelestialRingParticleRenderer {
         double inclusionRadiusSquared = inclusionRadius * inclusionRadius;
         double halfThickness = Math.min((double) key.thickness, 20.0) * 0.5;
         double outerMinusInner = Math.max(key.outerRadius - key.innerRadius, 1.0E-5);
+        AlphaTexture alphaTexture = alphaTexture(key.texture);
+        double gravitationalParameter = BlackHolePhysics.GRAVITATIONAL_CONSTANT * key.mass;
+        double metresPerModelUnit = metresPerModelUnit(key);
         for (int tileZ = centerTileZ - tileRange; tileZ <= centerTileZ + tileRange; ++tileZ) {
             for (int tileX = centerTileX - tileRange; tileX <= centerTileX + tileRange; ++tileX) {
                 float[] samples = tileSamples(key.texture, tileX, tileZ);
@@ -304,6 +336,12 @@ final class CelestialRingParticleRenderer {
                     float localY = (float) ((double) samples[sampleOffset + 1] * halfThickness);
                     float radialUv = (float) ((radius - key.innerRadius) / outerMinusInner);
                     float angleUv = (float) (Math.atan2(localZ, localX) / (Math.PI * 2) + 0.5);
+                    float densityThreshold = samples[sampleOffset + 8];
+                    if (alphaTexture != null) {
+                        if (densityThreshold >= alphaTexture.sample(radialUv, angleUv)) continue;
+                        densityThreshold = 0.0f;
+                    }
+                    double angularSpeed = orbitalAngularSpeed(radius, metresPerModelUnit, gravitationalParameter);
                     instanceData.putFloat(localX);
                     instanceData.putFloat(localY);
                     instanceData.putFloat(localZ);
@@ -314,9 +352,10 @@ final class CelestialRingParticleRenderer {
                     instanceData.putFloat(samples[sampleOffset + 7]);
                     instanceData.putFloat(radialUv);
                     instanceData.putFloat(angleUv);
-                    instanceData.putFloat(samples[sampleOffset + 8]);
+                    instanceData.putFloat(densityThreshold);
                     instanceData.putFloat(samples[sampleOffset + 9]);
                     instanceData.putFloat(samples[sampleOffset + 10]);
+                    instanceData.putFloat((float) angularSpeed);
                     ++instanceCount;
                 }
             }
@@ -406,6 +445,23 @@ final class CelestialRingParticleRenderer {
         return (value *= -7723592293110705685L) ^ value >>> 31;
     }
 
+    private static double metresPerModelUnit(RingKey key) {
+        double gravitationalParameter = BlackHolePhysics.GRAVITATIONAL_CONSTANT * key.mass;
+        if (gravitationalParameter <= 0.0 || key.surfaceGravity <= 0.0 || key.modelBodyRadius <= 0.0) {
+            return 0.0;
+        }
+        double physicalBodyRadius = Math.sqrt(gravitationalParameter / key.surfaceGravity);
+        return physicalBodyRadius / key.modelBodyRadius;
+    }
+
+    private static double orbitalAngularSpeed(
+            double radiusModelUnits, double metresPerModelUnit, double gravitationalParameter) {
+        double radiusMetres = radiusModelUnits * metresPerModelUnit;
+        return radiusMetres > 0.0 && gravitationalParameter > 0.0
+                ? Math.sqrt(gravitationalParameter / (radiusMetres * radiusMetres * radiusMetres))
+                : 0.0;
+    }
+
     private static float[] tileSamples(ResourceLocation texture, int tileX, int tileZ) {
         TileKey key = new TileKey(texture, tileX, tileZ);
         return TILE_SAMPLES.computeIfAbsent(
@@ -416,7 +472,11 @@ final class CelestialRingParticleRenderer {
                     for (int particle = 0; particle < PARTICLES_PER_TILE; ++particle) {
                         int offset = particle * TILE_SAMPLE_STRIDE;
                         samples[offset] = RANDOM.nextFloat();
-                        samples[offset + 1] = RANDOM.nextFloat() * 2.0f - 1.0f;
+                        double verticalSample;
+                        do {
+                            verticalSample = RANDOM.nextGaussian() / 3.0;
+                        } while (Math.abs(verticalSample) > 1.0);
+                        samples[offset + 1] = (float) verticalSample;
                         samples[offset + 2] = RANDOM.nextFloat();
                         RANDOM_ROTATION.rotationXYZ(
                                 RANDOM.nextFloat() * ((float) Math.PI * 2),
@@ -433,6 +493,44 @@ final class CelestialRingParticleRenderer {
                     }
                     return samples;
                 });
+    }
+
+    private static AlphaTexture alphaTexture(ResourceLocation texture) {
+        AlphaTexture cached = ALPHA_TEXTURES.get(texture);
+        if (cached != null) return cached == MISSING_ALPHA_TEXTURE ? null : cached;
+        var resource = Minecraft.getInstance().getResourceManager().getResource(texture).orElse(null);
+        if (resource == null) {
+            Astronautics.LOGGER.warn("could not read ring texture alpha {}", texture);
+            ALPHA_TEXTURES.put(texture, MISSING_ALPHA_TEXTURE);
+            return null;
+        }
+        try (InputStream input = resource.open(); NativeImage image = NativeImage.read(input)) {
+            int width = Math.min(image.getWidth(), 2048);
+            int height = Math.min(image.getHeight(), 2048);
+            byte[] alpha = new byte[width * height];
+            for (int y = 0; y < height; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    int sourceX = x * image.getWidth() / width;
+                    int sourceY = y * image.getHeight() / height;
+                    alpha[y * width + x] = (byte) (image.getPixelRGBA(sourceX, sourceY) >>> 24);
+                }
+            }
+            AlphaTexture loaded = new AlphaTexture(width, height, alpha);
+            ALPHA_TEXTURES.put(texture, loaded);
+            return loaded;
+        } catch (IOException exception) {
+            Astronautics.LOGGER.warn("could not read ring texture alpha {}", texture, exception);
+            ALPHA_TEXTURES.put(texture, MISSING_ALPHA_TEXTURE);
+            return null;
+        }
+    }
+
+    static void clearAlphaTextures() {
+        ALPHA_TEXTURES.clear();
+        for (GpuPatch patch : GPU_PATCHES.values()) {
+            patch.centerTileX = Integer.MIN_VALUE;
+            patch.centerTileZ = Integer.MIN_VALUE;
+        }
     }
 
     static ParticlePatch particlePatch(
@@ -475,7 +573,34 @@ final class CelestialRingParticleRenderer {
     record ParticlePatch(Vector3f center, float fade, float lodScale) {}
 
     private record RingKey(
-            ResourceLocation texture, double innerRadius, double outerRadius, float thickness) {}
+            ResourceLocation texture,
+            double innerRadius,
+            double outerRadius,
+            float thickness,
+            double mass,
+            double modelBodyRadius,
+            double surfaceGravity) {}
+
+    private record AlphaTexture(int width, int height, byte[] alpha) {
+        private float sample(float u, float v) {
+            float imageX = Math.clamp(u * this.width - 0.5f, 0.0f, this.width - 1.0f);
+            float imageY = v * this.height - 0.5f;
+            int x0 = (int) Math.floor(imageX);
+            int y0 = (int) Math.floor(imageY);
+            float xFraction = imageX - x0;
+            float yFraction = imageY - y0;
+            int y1 = (y0 + 1) % this.height;
+            y0 = Math.floorMod(y0, this.height);
+            int x1 = Math.min(x0 + 1, this.width - 1);
+            float lower = alphaAt(x0, y0) + (alphaAt(x1, y0) - alphaAt(x0, y0)) * xFraction;
+            float upper = alphaAt(x0, y1) + (alphaAt(x1, y1) - alphaAt(x0, y1)) * xFraction;
+            return lower + (upper - lower) * yFraction;
+        }
+
+        private float alphaAt(int x, int y) {
+            return Byte.toUnsignedInt(this.alpha[y * this.width + x]) / 255.0f;
+        }
+    }
 
     private static final class GpuPatch {
         private final VertexArray vertexArray;

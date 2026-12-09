@@ -11,6 +11,7 @@ uniform vec3 RingNormal;
 uniform vec3 NearPatchCenter;
 uniform float NearPatchRadius;
 uniform float NearPatchFade;
+#include astronautics:celestial_detail
 in vec2 texCoord0;
 in vec4 vertexColor;
 in vec3 surfaceNormal;
@@ -26,7 +27,7 @@ float parentShadow(vec3 origin, vec3 direction) {
 }
 
 void main() {
-    vec4 ring = texture(Sampler0, texCoord0);
+    vec4 ring = celestialSharpen(Sampler0, texCoord0);
     vec3 patchOffset = renderPosition - NearPatchCenter;
     float patchDistance = length(patchOffset - RingNormal * dot(patchOffset, RingNormal));
     float patchCoverage = NearPatchRadius > 0.0

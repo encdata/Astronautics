@@ -318,7 +318,8 @@ final class CelestialBodyRenderer {
         radius *= scale;
         if (!isPlanetVisible(position, radius, visual, observerSpace, scale)) return;
         CelestialFeatureRenderer.renderRings(poseStack, bufferSource, position, radius, visual,
-                observerSpace, suns, timeDays, false, scale);
+                observerSpace, suns, timeDays, false, scale, context.body().mass(), context.body().radius(),
+                context.body().environment().gravity());
         CelestialSurfaceRenderer.renderBodyPass(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, timeDays, false, false, false);
         if (visual.emissiveTexture().isPresent()) {
@@ -328,7 +329,8 @@ final class CelestialBodyRenderer {
         CelestialFeatureRenderer.renderCloudLayers(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, timeDays, scale);
         CelestialFeatureRenderer.renderRings(poseStack, bufferSource, position, radius, visual,
-                observerSpace, suns, timeDays, true, scale);
+                observerSpace, suns, timeDays, true, scale, context.body().mass(), context.body().radius(),
+                context.body().environment().gravity());
         if (context.renderView() == CelestialBodyRenderContext.RenderView.NAVIGATION && visual.glow()) {
             CelestialSurfaceRenderer.renderBodyPass(poseStack, bufferSource, position, radius, visual,
                     observerSpace, suns, timeDays, true, true, false);
