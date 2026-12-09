@@ -22,7 +22,7 @@ public final class CenterOfMassCoreRenderer implements BlockEntityRenderer<Cente
     @Override
     public void render(CenterOfMassCoreBlockEntity core, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
-        float rotation = (core.getLevel() == null ? 0.0F : core.getLevel().getGameTime() + partialTick) * 4.0F;
+        float rotation = (core.getLevel() == null ? 0.0F : Math.floorMod(core.getLevel().getGameTime(), 90L) + partialTick) * 4.0F;
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5625F, 0.5F);
         poseStack.mulPose(Axis.YP.rotationDegrees(rotation));

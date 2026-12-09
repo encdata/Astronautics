@@ -118,8 +118,8 @@ public final class CelestialRenderEvents {
         if (altitude < AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks()
                 && localAtmosphere <= 0.0f) return;
 
-        float celestialTimeSeconds = (float) (level.getDayTime()
-                + deltaTracker.getGameTimeDeltaPartialTick(false)) / 20.0f;
+        float celestialTimeSeconds = CelestialShaderUniforms.animationSeconds(level.getDayTime(),
+                deltaTracker.getGameTimeDeltaPartialTick(false));
         renderCelestialBodiesWithFarProjection(camera, entity, frustumMatrix, projectionMatrix,
                 stage == VeilRenderLevelStageEvent.Stage.AFTER_LEVEL, localAtmosphere,
                 celestialTimeSeconds, partialTick);
@@ -164,8 +164,7 @@ public final class CelestialRenderEvents {
                         elevation = sun.normalize().y;
                     }
                     BackgroundStarRenderer.render(modelView, farProjection, celestialPose.last().pose(),
-                            air, elevation, (float) (observer.level().getDayTime()
-                                    + Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)) / 20.0f);
+                            air, elevation, timeSeconds);
                 }
                 CelestialBodyRenderer.render(celestialPose, celestialBuffers, observer, camera, glowOnly,
                         skyOrientation, timeSeconds, partialTick);

@@ -135,7 +135,7 @@ public final class ReentryClientRenderer {
         if (wakeType != null && !pendingWake.isEmpty()) {
             ShaderProgram shader = VeilRenderSystem.setShader(PLASMA);
             if (shader != null) {
-                CelestialShaderUniforms.setFloat(shader, "Time", (float) (time / 20.0));
+                CelestialShaderUniforms.setFloat(shader, "Time", CelestialShaderUniforms.animationSeconds(level.getGameTime(), minecraft.getTimer().getGameTimeDeltaPartialTick(true)));
                 CelestialShaderUniforms.setFloat(shader, "WrapLayer", 0.0f);
                 CelestialShaderUniforms.setFloat(shader, "CellSize", (float) WAKE_CELL_SIZE);
             }

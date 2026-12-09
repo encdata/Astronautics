@@ -24,8 +24,8 @@ public abstract class SpaceDebugScreenOverlayMixin {
 
         SpacePosition position = SpacePosition.normalize(SpaceGridClientState.address(),
                 player.getX(), player.getY(), player.getZ());
-        cir.getReturnValue().add("Space XYZ: " + position.globalX() + ", "
-                + position.globalY() + ", " + position.globalZ());
+        cir.getReturnValue().add("Space XYZ: " + position.globalX() + " / "
+                + position.globalY() + " / " + position.globalZ());
         cir.getReturnValue().add("Space grid: " + position.grid().x() + ", "
                 + position.grid().y() + ", " + position.grid().z());
     }

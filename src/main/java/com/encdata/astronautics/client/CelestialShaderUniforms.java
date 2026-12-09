@@ -4,7 +4,13 @@ import foundry.veil.api.client.render.shader.program.ShaderProgram;
 import org.joml.Vector3f;
 
 final class CelestialShaderUniforms {
+    private static final long ANIMATION_PERIOD_TICKS = 24000L * 20L;
+
     private CelestialShaderUniforms() {}
+
+    static float animationSeconds(long ticks, float partialTick) {
+        return (float) ((Math.floorMod(ticks, ANIMATION_PERIOD_TICKS) + (double) partialTick) / 20.0);
+    }
 
     static void setFloat(ShaderProgram shader, String name, float value) {
         if (shader == null) throw new IllegalArgumentException("Shader cannot be null when setting " + name);

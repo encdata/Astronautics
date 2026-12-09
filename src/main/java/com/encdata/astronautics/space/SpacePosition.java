@@ -7,6 +7,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.MathContext;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -100,7 +101,7 @@ public record SpacePosition(SpaceGridAddress grid, double x, double y, double z)
 
     private static String globalAxis(BigInteger grid, double local) {
         return new BigDecimal(grid).multiply(GRID_SIZE_DECIMAL)
-                .add(BigDecimal.valueOf(local)).stripTrailingZeros().toPlainString();
+                .add(BigDecimal.valueOf(local)).setScale(3, RoundingMode.HALF_UP).toPlainString();
     }
 
     Optional<SpaceVec3> deltaWithin(SpacePosition other, double maxRange) {
