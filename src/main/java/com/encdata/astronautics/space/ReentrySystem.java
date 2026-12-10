@@ -2,6 +2,7 @@ package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
+import com.encdata.astronautics.content.items.HeatShieldGlueItem;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
@@ -10,6 +11,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
@@ -238,9 +240,11 @@ public final class ReentrySystem {
         Direction leadingFace = ReentrySurfaceGeometry.leadingFace(ship,
                 new Vector3d(relativeVelocity.x, relativeVelocity.y, relativeVelocity.z));
 
+        List<BoundingBox> glued = HeatShieldGlueItem.zones(ship);
         List<BlockPos> unprotected = new ArrayList<>();
         for (BlockPos pos : ReentrySurfaceGeometry.leadingSurface(ship, leadingFace)) {
-            if (!ReentryHeatShieldPolicy.survives(level.getBlockState(pos))) unprotected.add(pos);
+            if (!ReentryHeatShieldPolicy.survives(level.getBlockState(pos))
+                    && !HeatShieldGlueItem.protects(glued, pos)) unprotected.add(pos);
         }
         if (!unprotected.isEmpty()) {
             ReentryHeatShieldPolicy.destroyIfUnshielded(level,

@@ -1,6 +1,7 @@
 package com.encdata.astronautics.registry;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.content.items.HeatShieldGlueItem;
 import com.encdata.astronautics.content.items.OxygenTankItem;
 import com.encdata.astronautics.content.items.SpaceSuitItem;
 import com.encdata.astronautics.content.items.UraniumItem;
@@ -41,6 +42,8 @@ public final class AstronauticsItems {
             () -> new SpaceSuitItem(ArmorMaterials.IRON, ArmorItem.Type.LEGGINGS, uncommon()));
     public static final Supplier<Item> SPACE_SUIT_BOOTS = ITEMS.register("space_suit_boots",
             () -> new SpaceSuitItem(ArmorMaterials.IRON, ArmorItem.Type.BOOTS, uncommon()));
+    public static final Supplier<Item> HEAT_SHIELD_GLUE = ITEMS.register("heat_shield_glue",
+            () -> new HeatShieldGlueItem(common().stacksTo(1).durability(100)));
 
     private AstronauticsItems() {}
 

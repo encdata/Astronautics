@@ -3,6 +3,7 @@ package com.encdata.astronautics;
 import com.encdata.astronautics.client.BreathabilityClientState;
 import com.encdata.astronautics.client.ZeroGGrab;
 import com.encdata.astronautics.client.ZeroGOrientation;
+import com.encdata.astronautics.content.items.HeatShieldGlueItem;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.network.BreathabilitySyncPayload;
 import com.encdata.astronautics.network.GrabPayload;
@@ -90,6 +91,11 @@ public final class AstronauticsNetworkSync {
                 NavigationTableAccessPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() ->
                         com.encdata.astronautics.client.NavigationClientState.set(payload.enabled())));
+        registrar.playToClient(
+                HeatShieldGlueItem.ZonesPayload.TYPE,
+                HeatShieldGlueItem.ZonesPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        com.encdata.astronautics.client.HeatShieldGlueClient.setZones(payload.zones())));
         registrar.playToServer(
                 ShipPushPayload.TYPE,
                 ShipPushPayload.STREAM_CODEC,
