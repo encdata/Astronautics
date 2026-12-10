@@ -78,6 +78,7 @@
   "item.astronautics.space_suit_leggings": "Raumanzughose",
   "item.astronautics.space_suit_boots": "Raumanzugstiefel",
   "item.astronautics.space_suit.oxygen": "Sauerstoff im Anzug: %s / %s",
+  "item.astronautics.heat_shield_glue": "Heat Shield Glue",
   "hud.astronautics.life_support": "LEBENSERHALTUNG",
   "hud.astronautics.oxygen": "O2 %s%%",
   "hud.astronautics.air_ok": "LUFT OK",
