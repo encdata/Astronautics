@@ -3,6 +3,7 @@ package com.encdata.astronautics.registry;
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.items.OxygenTankItem;
 import com.encdata.astronautics.content.items.SpaceSuitItem;
+import com.encdata.astronautics.content.items.UraniumItem;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.Item;
@@ -24,10 +25,10 @@ public final class AstronauticsItems {
     public static final Supplier<Item> TITANIUM_NUGGET = register("titanium_nugget", uncommon());
     public static final Supplier<Item> TITANIUM_PLATE = register("titanium_plate", uncommon());
 
-    public static final Supplier<Item> URANIUM_DUST = register("uranium_dust", rare());
-    public static final Supplier<Item> URANIUM_INGOT = register("uranium_ingot", rare());
-    public static final Supplier<Item> URANIUM_NUGGET = register("uranium_nugget", rare());
-    public static final Supplier<Item> URANIUM_PLATE = register("uranium_plate", rare());
+    public static final Supplier<Item> URANIUM_DUST = uranium("uranium_dust");
+    public static final Supplier<Item> URANIUM_INGOT = uranium("uranium_ingot");
+    public static final Supplier<Item> URANIUM_NUGGET = uranium("uranium_nugget");
+    public static final Supplier<Item> URANIUM_PLATE = uranium("uranium_plate");
 
     public static final Supplier<Item> EMPTY_OXYGEN_TANK = register("empty_oxygen_tank", uncommon());
     public static final Supplier<Item> OXYGEN_TANK = ITEMS.register("oxygen_tank",
@@ -45,6 +46,10 @@ public final class AstronauticsItems {
 
     private static Supplier<Item> register(String name, Item.Properties properties) {
         return ITEMS.registerSimpleItem(name, properties);
+    }
+
+    private static Supplier<Item> uranium(String name) {
+        return ITEMS.register(name, () -> new UraniumItem(rare()));
     }
 
     private static Item.Properties common() {
