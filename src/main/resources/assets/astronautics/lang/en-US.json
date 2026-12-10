@@ -78,6 +78,7 @@
   "item.astronautics.space_suit_leggings": "Space Suit Leggings",
   "item.astronautics.space_suit_boots": "Space Suit Boots",
   "item.astronautics.space_suit.oxygen": "Suit Oxygen: %s / %s",
+  "item.astronautics.heat_shield_glue": "Heat Shield Glue",
   "hud.astronautics.life_support": "LIFE SUPPORT",
   "hud.astronautics.oxygen": "O2 %s%%",
   "hud.astronautics.air_ok": "AIR OK",
