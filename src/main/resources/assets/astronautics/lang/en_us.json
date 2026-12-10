@@ -173,5 +173,7 @@
   "advancements.astronautics.mankind_was_born_on_earth.title": "Mankind Was Born on Earth",
   "advancements.astronautics.mankind_was_born_on_earth.description": "Return to the Overworld after visiting another world.",
   "advancements.astronautics.the_new_home.title": "The New Home",
-  "advancements.astronautics.the_new_home.description": "Create a powered oxygen outpost outside your ship on another world."
+  "advancements.astronautics.the_new_home.description": "Create a powered oxygen outpost outside your ship on another world.",
+  "painting.astronautics.cat": "Cat",
+  "painting.astronautics.cat.author": "EncData"
 }
