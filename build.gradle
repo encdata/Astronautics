@@ -68,7 +68,7 @@ repositories {
 
 
 dependencies {
-    jarJar(implementation('com.github.encdata:Panelworks:Release'))
+    jarJar(implementation('com.github.encdata:Panelworks:+'))
 
     compileOnly "maven.modrinth:3KUWeVhG:dzQ4eH6T"
     runtimeOnly "maven.modrinth:3KUWeVhG:dzQ4eH6T"

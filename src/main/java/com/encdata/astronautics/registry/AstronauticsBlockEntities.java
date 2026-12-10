@@ -7,7 +7,7 @@ import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableB
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlockEntity;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlockEntity;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterBlockEntity;
-import com.encdata.astronautics.content.blocks.ship_computer.ShipComputerBlockEntity;
+import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -26,9 +26,9 @@ public final class AstronauticsBlockEntities {
             "reaction_based_thruster", () -> BlockEntityType.Builder.of(
                     StabilizingThrusterBlockEntity::new, AstronauticsBlocks.STABILIZING_THRUSTER.get()).build(null));
 
-    public static final Supplier<BlockEntityType<ShipComputerBlockEntity>> SHIP_COMPUTER = BLOCK_ENTITIES.register(
-            "ship_computer", () -> BlockEntityType.Builder.of(
-                    ShipComputerBlockEntity::new, AstronauticsBlocks.SHIP_COMPUTER.get()).build(null));
+    public static final Supplier<BlockEntityType<ShipComputationModuleBlockEntity>> SHIP_COMPUTATION_MODULE = BLOCK_ENTITIES.register(
+            "ship_computation_module", () -> BlockEntityType.Builder.of(
+                    ShipComputationModuleBlockEntity::new, AstronauticsBlocks.SHIP_COMPUTATION_MODULE.get()).build(null));
 
     public static final Supplier<BlockEntityType<CenterOfMassCoreBlockEntity>> CENTER_OF_MASS_CORE = BLOCK_ENTITIES.register(
             "center_of_mass_core", () -> BlockEntityType.Builder.of(

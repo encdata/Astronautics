@@ -7,7 +7,7 @@ import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableB
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlock;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlock;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterBlock;
-import com.encdata.astronautics.content.blocks.ship_computer.ShipComputerBlock;
+import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleBlock;
 import net.minecraft.util.ColorRGBA;
 import net.minecraft.util.valueproviders.ConstantInt;
 import net.minecraft.util.valueproviders.UniformInt;
@@ -50,10 +50,10 @@ public final class AstronauticsBlocks {
     public static final Supplier<Item> STABILIZING_THRUSTER_ITEM =
             blockItem("reaction_based_thruster", STABILIZING_THRUSTER);
 
-    public static final Supplier<Block> SHIP_COMPUTER = BLOCKS.register("ship_computer", () ->
-            new ShipComputerBlock(BlockBehaviour.Properties.of()
+    public static final Supplier<Block> SHIP_COMPUTATION_MODULE = BLOCKS.register("ship_computation_module", () ->
+            new ShipComputationModuleBlock(BlockBehaviour.Properties.of()
                     .strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
-    public static final Supplier<Item> SHIP_COMPUTER_ITEM = blockItem("ship_computer", SHIP_COMPUTER);
+    public static final Supplier<Item> SHIP_COMPUTATION_MODULE_ITEM = blockItem("ship_computation_module", SHIP_COMPUTATION_MODULE);
 
     public static final Supplier<Block> NAVIGATION_TABLE = BLOCKS.register("navigation_table", () ->
             new NavigationTableBlock(BlockBehaviour.Properties.of()

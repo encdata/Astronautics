@@ -3,7 +3,7 @@
   "values": [
     "astronautics:thruster",
     "astronautics:reaction_based_thruster",
-    "astronautics:ship_computer",
+    "astronautics:ship_computation_module",
     "astronautics:navigation_table",
     "astronautics:center_of_mass_core",
     "astronautics:oxygen_distributor",

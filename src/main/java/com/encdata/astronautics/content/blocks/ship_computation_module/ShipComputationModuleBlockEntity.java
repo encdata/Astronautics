@@ -1,4 +1,4 @@
-package com.encdata.astronautics.content.blocks.ship_computer;
+package com.encdata.astronautics.content.blocks.ship_computation_module;
 
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
@@ -13,16 +13,16 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class ShipComputerBlockEntity extends BlockEntity implements BlockEntitySubLevelActor {
-    private ShipComputerMode mode = ShipComputerMode.BOTH;
+public final class ShipComputationModuleBlockEntity extends BlockEntity implements BlockEntitySubLevelActor {
+    private ShipComputationModuleMode mode = ShipComputationModuleMode.BOTH;
     private ResourceLocation targetBody;
     private int targetAltitude = 100;
 
-    public ShipComputerBlockEntity(BlockPos pos, BlockState state) {
-        super(AstronauticsBlockEntities.SHIP_COMPUTER.get(), pos, state);
+    public ShipComputationModuleBlockEntity(BlockPos pos, BlockState state) {
+        super(AstronauticsBlockEntities.SHIP_COMPUTATION_MODULE.get(), pos, state);
     }
 
-    public ShipComputerMode mode() {
+    public ShipComputationModuleMode mode() {
         return mode;
     }
 
@@ -38,10 +38,10 @@ public final class ShipComputerBlockEntity extends BlockEntity implements BlockE
         return worldPosition;
     }
 
-    public static ShipComputerBlockEntity primaryComputer(SubLevel subLevel) {
-        ShipComputerBlockEntity primary = null;
+    public static ShipComputationModuleBlockEntity primaryComputer(SubLevel subLevel) {
+        ShipComputationModuleBlockEntity primary = null;
         for (var actor : subLevel.getPlot().getBlockEntityActors()) {
-            if (actor instanceof ShipComputerBlockEntity computer
+            if (actor instanceof ShipComputationModuleBlockEntity computer
                     && (primary == null || computer.getBlockPos().asLong() < primary.getBlockPos().asLong())) {
                 primary = computer;
             }
@@ -52,12 +52,12 @@ public final class ShipComputerBlockEntity extends BlockEntity implements BlockE
     public static int computerCount(SubLevel subLevel) {
         int count = 0;
         for (var actor : subLevel.getPlot().getBlockEntityActors()) {
-            if (actor instanceof ShipComputerBlockEntity) count++;
+            if (actor instanceof ShipComputationModuleBlockEntity) count++;
         }
         return count;
     }
 
-    public void setMode(ShipComputerMode mode) {
+    public void setMode(ShipComputationModuleMode mode) {
         if (this.mode == mode) return;
         this.mode = mode;
         setChanged();
@@ -91,7 +91,7 @@ public final class ShipComputerBlockEntity extends BlockEntity implements BlockE
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        mode = ShipComputerMode.byId(tag.getInt("Mode"));
+        mode = ShipComputationModuleMode.byId(tag.getInt("Mode"));
         targetBody = ResourceLocation.tryParse(tag.getString("TargetBody"));
         targetAltitude = Math.clamp(tag.contains("TargetAltitude") ? tag.getInt("TargetAltitude") : 100,
                 10, 30_000);

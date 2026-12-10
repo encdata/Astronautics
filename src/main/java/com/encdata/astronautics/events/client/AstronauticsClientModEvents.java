@@ -12,7 +12,7 @@ import com.encdata.astronautics.client.ponder.AstronauticsPonderPlugin;
 import com.encdata.astronautics.client.screens.OxygenDistributorScreen;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.client.CenterOfMassCoreRenderer;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.client.OxygenCompressorScreen;
-import com.encdata.astronautics.client.screens.ShipComputerScreen;
+import com.encdata.astronautics.client.screens.ShipComputationModuleScreen;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.encdata.astronautics.registry.AstronauticsBlocks;
 import com.encdata.astronautics.registry.AstronauticsMenus;
@@ -61,7 +61,7 @@ public final class AstronauticsClientModEvents {
     public static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(AstronauticsMenus.OXYGEN_DISTRIBUTOR.get(), OxygenDistributorScreen::new);
         event.register(AstronauticsMenus.OXYGEN_COMPRESSOR.get(), OxygenCompressorScreen::new);
-        event.register(AstronauticsMenus.SHIP_COMPUTER.get(), ShipComputerScreen::new);
+        event.register(AstronauticsMenus.SHIP_COMPUTATION_MODULE.get(), ShipComputationModuleScreen::new);
     }
 
     @SubscribeEvent

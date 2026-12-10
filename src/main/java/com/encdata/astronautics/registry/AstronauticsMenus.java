@@ -3,7 +3,7 @@ package com.encdata.astronautics.registry;
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorMenu;
 import com.encdata.astronautics.content.misc.OxygenDistributorMenu;
-import com.encdata.astronautics.content.blocks.ship_computer.ShipComputerMenu;
+import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleMenu;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
@@ -19,8 +19,8 @@ public final class AstronauticsMenus {
             "oxygen_distributor", () -> IMenuTypeExtension.create(OxygenDistributorMenu::new));
     public static final Supplier<MenuType<OxygenCompressorMenu>> OXYGEN_COMPRESSOR = MENUS.register(
             "oxygen_compressor", () -> IMenuTypeExtension.create(OxygenCompressorMenu::new));
-    public static final Supplier<MenuType<ShipComputerMenu>> SHIP_COMPUTER = MENUS.register(
-            "ship_computer", () -> IMenuTypeExtension.create(ShipComputerMenu::new));
+    public static final Supplier<MenuType<ShipComputationModuleMenu>> SHIP_COMPUTATION_MODULE = MENUS.register(
+            "ship_computation_module", () -> IMenuTypeExtension.create(ShipComputationModuleMenu::new));
 
     private AstronauticsMenus() {}
 }

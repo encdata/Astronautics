@@ -1,6 +1,6 @@
-package com.encdata.astronautics.content.blocks.ship_computer;
+package com.encdata.astronautics.content.blocks.ship_computation_module;
 
-public enum ShipComputerMode {
+public enum ShipComputationModuleMode {
     OFF(false, false),
     POSITION(true, false),
     ROTATION(false, true),
@@ -10,7 +10,7 @@ public enum ShipComputerMode {
     private final boolean position;
     private final boolean rotation;
 
-    ShipComputerMode(boolean position, boolean rotation) {
+    ShipComputationModuleMode(boolean position, boolean rotation) {
         this.position = position;
         this.rotation = rotation;
     }
@@ -23,8 +23,8 @@ public enum ShipComputerMode {
         return rotation;
     }
 
-    public static ShipComputerMode byId(int id) {
-        ShipComputerMode[] values = values();
+    public static ShipComputationModuleMode byId(int id) {
+        ShipComputationModuleMode[] values = values();
         return id >= 0 && id < values.length ? values[id] : BOTH;
     }
 }

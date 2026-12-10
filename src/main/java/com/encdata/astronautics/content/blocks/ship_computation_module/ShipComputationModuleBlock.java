@@ -1,4 +1,4 @@
-package com.encdata.astronautics.content.blocks.ship_computer;
+package com.encdata.astronautics.content.blocks.ship_computation_module;
 
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.encdata.astronautics.registry.AstronauticsMenus;
@@ -19,10 +19,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
-public final class ShipComputerBlock extends Block implements EntityBlock, IWrenchable {
-    public static final MapCodec<ShipComputerBlock> CODEC = simpleCodec(ShipComputerBlock::new);
+public final class ShipComputationModuleBlock extends Block implements EntityBlock, IWrenchable {
+    public static final MapCodec<ShipComputationModuleBlock> CODEC = simpleCodec(ShipComputationModuleBlock::new);
 
-    public ShipComputerBlock(Properties properties) {
+    public ShipComputationModuleBlock(Properties properties) {
         super(properties);
     }
 
@@ -33,23 +33,23 @@ public final class ShipComputerBlock extends Block implements EntityBlock, IWren
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new ShipComputerBlockEntity(pos, state);
+        return new ShipComputationModuleBlockEntity(pos, state);
     }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                Player player, BlockHitResult hit) {
         if (player instanceof ServerPlayer serverPlayer
-                && level.getBlockEntity(pos) instanceof ShipComputerBlockEntity computer) {
+                && level.getBlockEntity(pos) instanceof ShipComputationModuleBlockEntity computer) {
             serverPlayer.openMenu(new MenuProvider() {
                 @Override
                 public Component getDisplayName() {
-                    return Component.translatable("block.astronautics.ship_computer");
+                    return Component.translatable("block.astronautics.ship_computation_module");
                 }
 
                 @Override
                 public AbstractContainerMenu createMenu(int id, Inventory inventory, Player menuPlayer) {
-                    return new ShipComputerMenu(id, inventory, computer);
+                    return new ShipComputationModuleMenu(id, inventory, computer);
                 }
             }, pos);
         }

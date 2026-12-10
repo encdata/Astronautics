@@ -1,10 +1,10 @@
-package com.encdata.astronautics.content.blocks.ship_computer;
+package com.encdata.astronautics.content.blocks.ship_computation_module;
 
 import com.encdata.astronautics.registry.AstronauticsBlocks;
 import com.encdata.astronautics.registry.AstronauticsMenus;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.CelestialGravity;
-import com.encdata.astronautics.content.blocks.ship_computer.ShipComputerBlockEntity;
+import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleBlockEntity;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.resources.ResourceLocation;
@@ -17,9 +17,9 @@ import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Vector3d;
 
-public final class ShipComputerMenu extends AbstractContainerMenu {
-    private final ShipComputerBlockEntity terminal;
-    private final ShipComputerBlockEntity computer;
+public final class ShipComputationModuleMenu extends AbstractContainerMenu {
+    private final ShipComputationModuleBlockEntity terminal;
+    private final ShipComputationModuleBlockEntity computer;
     private final DataSlot modeData = DataSlot.standalone();
     private final DataSlot targetBodyData = DataSlot.standalone();
     private final DataSlot targetAltitudeData = DataSlot.standalone();
@@ -27,12 +27,12 @@ public final class ShipComputerMenu extends AbstractContainerMenu {
     private final DataSlot computerCountData = DataSlot.standalone();
     private long lastComputerScan = Long.MIN_VALUE;
 
-    public ShipComputerMenu(int id, Inventory inventory, FriendlyByteBuf buffer) {
+    public ShipComputationModuleMenu(int id, Inventory inventory, FriendlyByteBuf buffer) {
         this(id, inventory, resolve(inventory, buffer.readBlockPos()));
     }
 
-    public ShipComputerMenu(int id, Inventory inventory, ShipComputerBlockEntity computer) {
-        super(AstronauticsMenus.SHIP_COMPUTER.get(), id);
+    public ShipComputationModuleMenu(int id, Inventory inventory, ShipComputationModuleBlockEntity computer) {
+        super(AstronauticsMenus.SHIP_COMPUTATION_MODULE.get(), id);
         this.terminal = computer;
         this.computer = controllerFor(computer);
         addDataSlot(modeData);
@@ -51,10 +51,10 @@ public final class ShipComputerMenu extends AbstractContainerMenu {
                 lastComputerScan = gameTime;
                 var subLevel = Sable.HELPER.getContaining(terminal.getLevel(), terminal.getBlockPos());
                 if (subLevel instanceof ServerSubLevel ship) {
-                    ShipComputerBlockEntity primary = ShipComputerBlockEntity.primaryComputer(ship);
+                    ShipComputationModuleBlockEntity primary = ShipComputationModuleBlockEntity.primaryComputer(ship);
                     primaryData.set(primary != null
                             && primary.getBlockPos().equals(terminal.getBlockPos()) ? 1 : 0);
-                    computerCountData.set(ShipComputerBlockEntity.computerCount(ship));
+                    computerCountData.set(ShipComputationModuleBlockEntity.computerCount(ship));
                 } else {
                     primaryData.set(1);
                     computerCountData.set(1);
@@ -94,8 +94,8 @@ public final class ShipComputerMenu extends AbstractContainerMenu {
         super.broadcastChanges();
     }
 
-    public ShipComputerMode mode() {
-        return ShipComputerMode.byId(modeData.get());
+    public ShipComputationModuleMode mode() {
+        return ShipComputationModuleMode.byId(modeData.get());
     }
 
     public int targetBodyIndex() {
@@ -127,8 +127,8 @@ public final class ShipComputerMenu extends AbstractContainerMenu {
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (!stillValid(player)) return false;
-        if (id >= 0 && id < ShipComputerMode.values().length) {
-            computer.setMode(ShipComputerMode.byId(id));
+        if (id >= 0 && id < ShipComputationModuleMode.values().length) {
+            computer.setMode(ShipComputationModuleMode.byId(id));
             modeData.set(id);
             return true;
         }
@@ -153,16 +153,16 @@ public final class ShipComputerMenu extends AbstractContainerMenu {
         return ItemStack.EMPTY;
     }
 
-    private static ShipComputerBlockEntity resolve(Inventory inventory, BlockPos pos) {
-        if (inventory.player.level().getBlockEntity(pos) instanceof ShipComputerBlockEntity computer) return computer;
-        return new ShipComputerBlockEntity(pos, AstronauticsBlocks.SHIP_COMPUTER.get().defaultBlockState());
+    private static ShipComputationModuleBlockEntity resolve(Inventory inventory, BlockPos pos) {
+        if (inventory.player.level().getBlockEntity(pos) instanceof ShipComputationModuleBlockEntity computer) return computer;
+        return new ShipComputationModuleBlockEntity(pos, AstronauticsBlocks.SHIP_COMPUTATION_MODULE.get().defaultBlockState());
     }
 
-    private static ShipComputerBlockEntity controllerFor(ShipComputerBlockEntity terminal) {
+    private static ShipComputationModuleBlockEntity controllerFor(ShipComputationModuleBlockEntity terminal) {
         if (terminal.getLevel() == null || terminal.getLevel().isClientSide) return terminal;
         var subLevel = Sable.HELPER.getContaining(terminal.getLevel(), terminal.getBlockPos());
         if (subLevel instanceof ServerSubLevel ship) {
-            ShipComputerBlockEntity primary = ShipComputerBlockEntity.primaryComputer(ship);
+            ShipComputationModuleBlockEntity primary = ShipComputationModuleBlockEntity.primaryComputer(ship);
             if (primary != null) return primary;
         }
         return terminal;

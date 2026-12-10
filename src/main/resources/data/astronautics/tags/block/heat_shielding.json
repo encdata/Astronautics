@@ -34,7 +34,7 @@
     "astronautics:oxygen_compressor",
     "astronautics:oxygen_distributor",
     "astronautics:reaction_based_thruster",
-    "astronautics:ship_computer",
+    "astronautics:ship_computation_module",
     "astronautics:sulfur_soil",
     "astronautics:thruster",
     "astronautics:venus_coal_ore",

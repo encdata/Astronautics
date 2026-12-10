@@ -11,8 +11,8 @@ import org.joml.Vector3dc;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import com.encdata.astronautics.content.blocks.ship_computer.ShipComputerBlockEntity;
-import com.encdata.astronautics.content.blocks.ship_computer.ShipComputerMode;
+import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleBlockEntity;
+import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleMode;
 import com.encdata.astronautics.space.CelestialGravity;
 import com.encdata.astronautics.space.SpaceConstants;
 
@@ -36,11 +36,11 @@ public final class StabilizingThrusterSystem {
         if (centerOfMass == null || !(inverseMass > 0.0) || !Double.isFinite(inverseMass)) return;
 
         List<StabilizingThrusterBlockEntity> thrusters = new ArrayList<>();
-        ShipComputerBlockEntity computer = null;
+        ShipComputationModuleBlockEntity computer = null;
         for (var actor : subLevel.getPlot().getBlockEntityActors()) {
             if (actor instanceof StabilizingThrusterBlockEntity thruster && thruster.isActive()) {
                 thrusters.add(thruster);
-            } else if (actor instanceof ShipComputerBlockEntity candidate
+            } else if (actor instanceof ShipComputationModuleBlockEntity candidate
                     && (computer == null || candidate.getBlockPos().asLong() < computer.getBlockPos().asLong())) {
                 computer = candidate;
             }
@@ -48,8 +48,8 @@ public final class StabilizingThrusterSystem {
         if (thrusters.isEmpty()) return;
         thrusters.sort(Comparator.comparingLong(thruster -> thruster.getBlockPos().asLong()));
 
-        ShipComputerMode mode = computer == null ? ShipComputerMode.BOTH : computer.mode();
-        if (mode == ShipComputerMode.OFF) return;
+        ShipComputationModuleMode mode = computer == null ? ShipComputationModuleMode.BOTH : computer.mode();
+        if (mode == ShipComputationModuleMode.OFF) return;
 
         List<NozzleResponse> nozzles = new ArrayList<>(thrusters.size());
         double characteristicRadius = 1.0;
@@ -75,8 +75,7 @@ public final class StabilizingThrusterSystem {
                 .transformInverse(handle.getAngularVelocity(new Vector3d()));
         boolean dampenPosition = mode.dampensPosition();
         boolean dampenRotation = mode.dampensRotation();
-        double orbitLinearWeight = 1.0;
-        if (mode == ShipComputerMode.ORBIT) {
+        if (mode == ShipComputationModuleMode.ORBIT) {
             var level = subLevel.getLevel();
             if (!SpaceConstants.isSpace(level)) return;
             Vector3d worldPosition = subLevel.logicalPose().transformPosition(
@@ -104,24 +103,15 @@ public final class StabilizingThrusterSystem {
             linearVelocity.sub(targetLocalVelocity, linearVelocity);
             dampenPosition = true;
             dampenRotation = true;
-            orbitLinearWeight = 1_000.0;
         }
         if ((!dampenPosition || linearVelocity.lengthSquared() <= STOP_EPSILON * STOP_EPSILON)
                 && (!dampenRotation || angularVelocity.lengthSquared() <= STOP_EPSILON * STOP_EPSILON)) return;
         double angularWeightSquared = characteristicRadius * characteristicRadius;
         Vector3d remainingLinear = dampenPosition ? linearVelocity.negate(new Vector3d()) : new Vector3d();
         Vector3d remainingAngular = dampenRotation ? angularVelocity.negate(new Vector3d()) : new Vector3d();
-        double linearWeight = dampenPosition ? orbitLinearWeight : 0.0;
+        double linearWeight = dampenPosition ? 1.0 : 0.0;
         double angularWeight = dampenRotation ? angularWeightSquared : 0.0;
-        if (mode == ShipComputerMode.ORBIT) {
-            allocate(nozzles, remainingLinear, remainingAngular, orbitLinearWeight, 0.0, null);
-            double[] orbitImpulses = new double[nozzles.size()];
-            for (int i = 0; i < nozzles.size(); i++) orbitImpulses[i] = nozzles.get(i).impulse;
-            allocate(nozzles, remainingLinear, remainingAngular, orbitLinearWeight,
-                    angularWeight, orbitImpulses);
-        } else {
-            allocate(nozzles, remainingLinear, remainingAngular, linearWeight, angularWeight, null);
-        }
+        allocate(nozzles, remainingLinear, remainingAngular, linearWeight, angularWeight, null);
 
         QueuedForceGroup group = subLevel.getOrCreateQueuedForceGroup(AstronauticsForceGroups.THRUST.get());
         for (NozzleResponse nozzle : nozzles) {
