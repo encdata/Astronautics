@@ -78,6 +78,7 @@
   "item.astronautics.space_suit_leggings": "Spodnie skafandra kosmicznego",
   "item.astronautics.space_suit_boots": "Buty skafandra kosmicznego",
   "item.astronautics.space_suit.oxygen": "Tlen skafandra: %s / %s",
+  "item.astronautics.heat_shield_glue": "Heat Shield Glue",
   "hud.astronautics.life_support": "PODTRZYMYWANIE ŻYCIA",
   "hud.astronautics.oxygen": "O2 %s%%",
   "hud.astronautics.air_ok": "Powietrze OK",
