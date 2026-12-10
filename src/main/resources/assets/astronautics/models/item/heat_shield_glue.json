@@ -1,4 +1,4 @@
 {
   "parent": "minecraft:item/generated",
-  "textures": { "layer0": "simulated:item/honey_glue" }
+  "textures": { "layer0": "astronautics:item/heat_shield_glue" }
 }
