@@ -1,6 +1,7 @@
 package com.encdata.astronautics.registry;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerMenu;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorMenu;
 import com.encdata.astronautics.content.misc.OxygenDistributorMenu;
 import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleMenu;
@@ -21,6 +22,8 @@ public final class AstronauticsMenus {
             "oxygen_compressor", () -> IMenuTypeExtension.create(OxygenCompressorMenu::new));
     public static final Supplier<MenuType<ShipComputationModuleMenu>> SHIP_COMPUTATION_MODULE = MENUS.register(
             "ship_computation_module", () -> IMenuTypeExtension.create(ShipComputationModuleMenu::new));
+    public static final Supplier<MenuType<AstraComputerMenu>> ASTRA_COMPUTER = MENUS.register(
+            "astra_computer", () -> IMenuTypeExtension.create(AstraComputerMenu::new));
 
     private AstronauticsMenus() {}
 }

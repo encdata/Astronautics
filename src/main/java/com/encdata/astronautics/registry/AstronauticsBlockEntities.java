@@ -2,6 +2,7 @@ package com.encdata.astronautics.registry;
 
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlockEntity;
+import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBlockEntity;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
 import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableBlockEntity;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlockEntity;
@@ -29,6 +30,10 @@ public final class AstronauticsBlockEntities {
     public static final Supplier<BlockEntityType<ShipComputationModuleBlockEntity>> SHIP_COMPUTATION_MODULE = BLOCK_ENTITIES.register(
             "ship_computation_module", () -> BlockEntityType.Builder.of(
                     ShipComputationModuleBlockEntity::new, AstronauticsBlocks.SHIP_COMPUTATION_MODULE.get()).build(null));
+
+    public static final Supplier<BlockEntityType<AstraComputerBlockEntity>> ASTRA_COMPUTER = BLOCK_ENTITIES.register(
+            "astra_computer", () -> BlockEntityType.Builder.of(
+                    AstraComputerBlockEntity::new, AstronauticsBlocks.ASTRA_COMPUTER.get()).build(null));
 
     public static final Supplier<BlockEntityType<CenterOfMassCoreBlockEntity>> CENTER_OF_MASS_CORE = BLOCK_ENTITIES.register(
             "center_of_mass_core", () -> BlockEntityType.Builder.of(

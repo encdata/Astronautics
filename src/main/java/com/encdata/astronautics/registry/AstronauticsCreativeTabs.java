@@ -36,6 +36,7 @@ public final class AstronauticsCreativeTabs {
                         .add(stack(AstronauticsBlocks.THRUSTER_ITEM))
                         .add(stack(AstronauticsBlocks.STABILIZING_THRUSTER_ITEM))
                         .add(stack(AstronauticsBlocks.SHIP_COMPUTATION_MODULE_ITEM))
+                        .add(stack(AstronauticsBlocks.ASTRA_COMPUTER_ITEM))
                         .add(stack(AstronauticsBlocks.NAVIGATION_TABLE_ITEM))
                         .add(stack(AstronauticsBlocks.CENTER_OF_MASS_CORE_ITEM))
                         .add(stack(AstronauticsItems.HEAT_SHIELD_GLUE))

@@ -2,12 +2,14 @@ package com.encdata.astronautics.registry;
 
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlock;
+import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBlock;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlock;
 import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableBlock;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlock;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlock;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterBlock;
 import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleBlock;
+import com.encdata.astronautics.content.items.AstraComputerItem;
 import net.minecraft.util.ColorRGBA;
 import net.minecraft.util.valueproviders.ConstantInt;
 import net.minecraft.util.valueproviders.UniformInt;
@@ -54,6 +56,13 @@ public final class AstronauticsBlocks {
             new ShipComputationModuleBlock(BlockBehaviour.Properties.of()
                     .strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
     public static final Supplier<Item> SHIP_COMPUTATION_MODULE_ITEM = blockItem("ship_computation_module", SHIP_COMPUTATION_MODULE);
+
+    public static final Supplier<Block> ASTRA_COMPUTER = BLOCKS.register("astra_computer", () ->
+            new AstraComputerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
+    public static final Supplier<Item> ASTRA_COMPUTER_ITEM = ITEMS.register("astra_computer", () ->
+            new AstraComputerItem(ASTRA_COMPUTER.get(), new Item.Properties()
+                    .stacksTo(1)
+                    .component(AstronauticsDataComponents.ASTRA_COMPUTER_ID.get(), 0)));
 
     public static final Supplier<Block> NAVIGATION_TABLE = BLOCKS.register("navigation_table", () ->
             new NavigationTableBlock(BlockBehaviour.Properties.of()

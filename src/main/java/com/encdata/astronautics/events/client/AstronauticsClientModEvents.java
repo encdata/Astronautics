@@ -10,6 +10,9 @@ import com.encdata.astronautics.client.particles.ThrusterFlameParticle;
 import com.encdata.astronautics.client.particles.ThrusterSmokeParticle;
 import com.encdata.astronautics.client.ponder.AstronauticsPonderPlugin;
 import com.encdata.astronautics.client.screens.OxygenDistributorScreen;
+import com.encdata.astronautics.client.screens.AstraComputerScreen;
+import com.encdata.astronautics.client.screens.NanoApplicationClient;
+import com.encdata.astronautics.api.astra.client.AstraComputerApplicationClientRegistry;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.client.CenterOfMassCoreRenderer;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.client.OxygenCompressorScreen;
 import com.encdata.astronautics.client.screens.ShipComputationModuleScreen;
@@ -20,6 +23,7 @@ import com.encdata.astronautics.registry.client.AstronauticsParticles;
 import net.createmod.ponder.foundation.PonderIndex;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -59,9 +63,12 @@ public final class AstronauticsClientModEvents {
 
     @SubscribeEvent
     public static void registerScreens(RegisterMenuScreensEvent event) {
+        AstraComputerApplicationClientRegistry.register(
+                ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "nano"), NanoApplicationClient::new);
         event.register(AstronauticsMenus.OXYGEN_DISTRIBUTOR.get(), OxygenDistributorScreen::new);
         event.register(AstronauticsMenus.OXYGEN_COMPRESSOR.get(), OxygenCompressorScreen::new);
         event.register(AstronauticsMenus.SHIP_COMPUTATION_MODULE.get(), ShipComputationModuleScreen::new);
+        event.register(AstronauticsMenus.ASTRA_COMPUTER.get(), AstraComputerScreen::new);
     }
 
     @SubscribeEvent

@@ -1,11 +1,18 @@
 package com.encdata.astronautics;
 
 import com.encdata.astronautics.client.BreathabilityClientState;
+import com.encdata.astronautics.client.screens.AstraComputerScreen;
 import com.encdata.astronautics.client.ZeroGGrab;
 import com.encdata.astronautics.client.ZeroGOrientation;
+import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerMenu;
 import com.encdata.astronautics.content.items.HeatShieldGlueItem;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.network.BreathabilitySyncPayload;
+import com.encdata.astronautics.network.AstraComputerApplicationInputPayload;
+import com.encdata.astronautics.network.AstraComputerApplicationPayload;
+import com.encdata.astronautics.network.AstraComputerCommandPayload;
+import com.encdata.astronautics.network.AstraComputerOutputPayload;
+import com.encdata.astronautics.network.AstraComputerStateRequestPayload;
 import com.encdata.astronautics.network.GrabPayload;
 import com.encdata.astronautics.network.NavigationTableAccessPayload;
 import com.encdata.astronautics.network.OrientationPayload;
@@ -96,6 +103,52 @@ public final class AstronauticsNetworkSync {
                 HeatShieldGlueItem.ZonesPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() ->
                         com.encdata.astronautics.client.HeatShieldGlueClient.setZones(payload.zones())));
+        registrar.playToServer(
+                AstraComputerCommandPayload.TYPE,
+                AstraComputerCommandPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof AstraComputerMenu menu
+                            && menu.containerId == payload.menuId()) {
+                        menu.executeCommand(player, payload.command());
+                    }
+                }));
+        registrar.playToServer(
+                AstraComputerStateRequestPayload.TYPE,
+                AstraComputerStateRequestPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof AstraComputerMenu menu
+                            && menu.containerId == payload.menuId()) {
+                        menu.synchronizeState(player);
+                    }
+                }));
+        registrar.playToServer(
+                AstraComputerApplicationInputPayload.TYPE,
+                AstraComputerApplicationInputPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof AstraComputerMenu menu
+                            && menu.containerId == payload.menuId()) {
+                        menu.handleApplicationInput(player, payload.applicationId(), payload.action(), payload.input());
+                    }
+                }));
+        registrar.playToClient(
+                AstraComputerOutputPayload.TYPE,
+                AstraComputerOutputPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (net.minecraft.client.Minecraft.getInstance().screen instanceof AstraComputerScreen screen) {
+                        screen.receive(payload);
+                    }
+                }));
+        registrar.playToClient(
+                AstraComputerApplicationPayload.TYPE,
+                AstraComputerApplicationPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (net.minecraft.client.Minecraft.getInstance().screen instanceof AstraComputerScreen screen) {
+                        screen.receiveApplication(payload);
+                    }
+                }));
         registrar.playToServer(
                 ShipPushPayload.TYPE,
                 ShipPushPayload.STREAM_CODEC,
