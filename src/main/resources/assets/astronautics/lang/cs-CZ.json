@@ -26,6 +26,7 @@
   "block.astronautics.navigation_table": "Navigační stůl",
   "gui.astronautics.navigation.empty": "žádná tělesa v dosahu",
   "gui.astronautics.navigation.kind.star": "Hvězda",
+  "gui.astronautics.navigation.kind.black_hole": "Black Hole",
   "gui.astronautics.navigation.kind.planet": "Planeta",
   "gui.astronautics.navigation.kind.moon": "Měsíc",
   "gui.astronautics.navigation.label.radius": "Poloměr",
