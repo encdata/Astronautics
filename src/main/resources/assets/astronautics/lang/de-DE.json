@@ -26,7 +26,7 @@
   "block.astronautics.navigation_table": "Navigationstisch",
   "gui.astronautics.navigation.empty": "Keine Himmelskörper geladen",
   "gui.astronautics.navigation.kind.star": "Stern",
-  "gui.astronautics.navigation.kind.black_hole": "Black Hole",
+  "gui.astronautics.navigation.kind.black_hole": "Schwarzes Loch",
   "gui.astronautics.navigation.kind.planet": "Planet",
   "gui.astronautics.navigation.kind.moon": "Mond",
   "gui.astronautics.navigation.label.radius": "Radius",
