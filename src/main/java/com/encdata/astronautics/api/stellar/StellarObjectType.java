@@ -22,6 +22,10 @@ public interface StellarObjectType<T> {
         return false;
     }
 
+    default boolean emitsLight(GalaxyData.StarData star, T data) {
+        return true;
+    }
+
     default void addGravityField(GalaxyData.StarData star, T data, double dx, double dy, double dz,
                                  Vector3d acceleration, double[] gradient) {}
 

@@ -1,6 +1,8 @@
 package com.encdata.astronautics.events.client;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.api.client.AstronauticsClientApi;
+import com.encdata.astronautics.client.CelestialBlackHoleRenderer;
 import com.encdata.astronautics.client.SpaceSuitArmorModel;
 import com.encdata.astronautics.client.CelestialRenderEvents;
 import com.encdata.astronautics.client.compat.PlayerTiltCompat;
@@ -41,6 +43,9 @@ public final class AstronauticsClientModEvents {
         CelestialRenderEvents.registerVeilHooks();
         PlayerTiltCompat.registerIfPresent();
         event.enqueueWork(() -> {
+            AstronauticsClientApi.registerStellarObjectRenderer(
+                    ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "black_hole"),
+                    CelestialBlackHoleRenderer.INSTANCE);
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.NAVIGATION_TABLE.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.THRUSTER.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.STABILIZING_THRUSTER.get(), RenderType.cutout());

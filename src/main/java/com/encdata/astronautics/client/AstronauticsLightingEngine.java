@@ -1,5 +1,6 @@
 package com.encdata.astronautics.client;
 
+import com.encdata.astronautics.api.stellar.AstronauticsStellarApi;
 import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.PlanetTransitions;
 import com.encdata.astronautics.space.SpaceCatalog;
@@ -50,6 +51,7 @@ public final class AstronauticsLightingEngine {
             GalaxyData galaxy = resolved.galaxy();
             var positions = resolved.positions();
             for (GalaxyData.StarData star : galaxy.stars()) {
+                if (!AstronauticsStellarApi.emitsLight(star)) continue;
                 SpaceVec3 position = positions.get(star.id());
                 if (position == null) continue;
                 double dx = position.x() - receiver.x();

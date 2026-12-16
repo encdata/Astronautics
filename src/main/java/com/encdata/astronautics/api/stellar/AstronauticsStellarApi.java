@@ -34,6 +34,7 @@ public final class AstronauticsStellarApi {
 
     static {
         BUILTIN_TYPES.register("star", () -> DEFAULT_TYPE);
+        BUILTIN_TYPES.register("black_hole", () -> BlackHoleStellarObjectType.INSTANCE);
     }
 
     private AstronauticsStellarApi() {}
@@ -103,6 +104,11 @@ public final class AstronauticsStellarApi {
         return cached != null && providesAdditionalGravityField(cached.type(), star, cached.data());
     }
 
+    public static boolean emitsLight(GalaxyData.StarData star) {
+        CachedData cached = cachedData(Objects.requireNonNull(star, "star"));
+        return cached == null || emitsLight(cached.type(), star, cached.data());
+    }
+
     public static void addGravityField(GalaxyData.StarData star, double dx, double dy, double dz,
                                        Vector3d acceleration, double[] gradient) {
         CachedData cached = cachedData(Objects.requireNonNull(star, "star"));
@@ -131,6 +137,11 @@ public final class AstronauticsStellarApi {
                                                                GalaxyData.StarData star, Object data) {
         @SuppressWarnings("unchecked") T typedData = (T) data;
         return type.providesAdditionalGravityField(star, typedData);
+    }
+
+    private static <T> boolean emitsLight(StellarObjectType<T> type, GalaxyData.StarData star, Object data) {
+        @SuppressWarnings("unchecked") T typedData = (T) data;
+        return type.emitsLight(star, typedData);
     }
 
     private static <T> void applyGravityField(StellarObjectType<T> type, GalaxyData.StarData star, Object data,

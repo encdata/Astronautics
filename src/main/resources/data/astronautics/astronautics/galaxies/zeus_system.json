@@ -1,0 +1,111 @@
+{
+    "id":  "astronautics:zeus_system",
+    "name":  "Zeus System",
+    "position":  {
+                     "x":  1000000000.0,
+                     "y":  0.0,
+                     "z":  0.0
+                 },
+    "time_scale":  1000.0,
+    "stars":  [
+                  {
+                      "id":  "astronautics:zeus",
+                      "name":  "Zeus",
+                      "position":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "z":  0
+                                   },
+                      "radius":  9000.0,
+                      "mass":  1.9884E+30,
+                      "gravity_scale":  2.28905337328E-06,
+                      "luminosity":  8.0,
+                      "temperature":  4600.0,
+                      "visual":  {
+                                     "texture":  "astronautics:textures/celestial/sun.jpg",
+                                     "glow":  false,
+                                     "rotation_period":  27.3,
+                                     "emissive_strength":  3.0
+                                 },
+                      "bodies":  [
+                                     "astronautics:tungsten_22",
+                                     "astronautics:kikila",
+                                     "astronautics:su_55"
+                                 ],
+                      "type":  "astronautics:black_hole",
+                      "type_data":  {
+                                        "disk_inner":  3.0,
+                                        "disk_outer":  14.0,
+                                        "tilt":  12.0,
+                                        "disk_temperature":  4600.0,
+                                        "rotation_period":  40.0
+                                    }
+                  },
+                  {
+                      "id":  "astronautics:astraea_a",
+                      "name":  "Astraea-A",
+                      "position":  {
+                                       "x":  1600000.0,
+                                       "y":  40000.0,
+                                       "z":  -900000.0
+                                   },
+                      "radius":  26000.0,
+                      "mass":  1.9884E+30,
+                      "gravity_scale":  2.28905337328E-06,
+                      "luminosity":  1.6,
+                      "temperature":  2600.0,
+                      "visual":  {
+                                     "texture":  "astronautics:textures/celestial/sun.jpg",
+                                     "glow":  true,
+                                     "rotation_period":  27.3,
+                                     "emissive_strength":  2.2
+                                 },
+                      "bodies":  [
+                                     "astronautics:yukio_1855"
+                                 ]
+                  },
+                  {
+                      "id":  "astronautics:astraea_b",
+                      "name":  "Astraea-B",
+                      "position":  {
+                                       "x":  2500000.0,
+                                       "y":  100000.0,
+                                       "z":  -1350000.0
+                                   },
+                      "radius":  4200.0,
+                      "mass":  1.9884E+30,
+                      "gravity_scale":  2.28905337328E-06,
+                      "luminosity":  0.15,
+                      "temperature":  1400.0,
+                      "visual":  {
+                                     "texture":  "astronautics:textures/celestial/sun.jpg",
+                                     "glow":  true,
+                                     "rotation_period":  27.3,
+                                     "emissive_strength":  1.3
+                                 },
+                      "bodies":  [
+                                     "astronautics:dooma"
+                                 ]
+                  },
+                  {
+                      "id":  "astronautics:lokiara",
+                      "name":  "Lokiara",
+                      "position":  {
+                                       "x":  -1400000.0,
+                                       "y":  -80000.0,
+                                       "z":  900000.0
+                                   },
+                      "radius":  2500.0,
+                      "mass":  1.9884E+30,
+                      "gravity_scale":  2.28905337328E-06,
+                      "luminosity":  3.0,
+                      "temperature":  60000.0,
+                      "visual":  {
+                                     "texture":  "astronautics:textures/celestial/sun.jpg",
+                                     "glow":  true,
+                                     "rotation_period":  27.3,
+                                     "emissive_strength":  4.0
+                                 }
+                  }
+              ]
+}

@@ -38,6 +38,7 @@ public final class CelestialRenderEvents {
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "celestial_material"),
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "celestial_atmosphere"),
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "celestial_sun_volume"),
+            ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "celestial_black_hole"),
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "celestial_sun_flare"),
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "atmospheric_sky"),
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "celestial_cloud"),
