@@ -26,6 +26,7 @@
   "block.astronautics.navigation_table": "Stół nawigacyjny",
   "gui.astronautics.navigation.empty": "brak załadowanych ciał",
   "gui.astronautics.navigation.kind.star": "Gwiazda",
+  "gui.astronautics.navigation.kind.black_hole": "Black Hole",
   "gui.astronautics.navigation.kind.planet": "Planeta",
   "gui.astronautics.navigation.kind.moon": "Księżyc",
   "gui.astronautics.navigation.label.radius": "Promień",
