@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["CBC", "MPM", "CCC"],
+  "key": {
+    "C": { "item": "create:copper_casing" },
+    "B": { "item": "create:brass_sheet" },
+    "M": { "item": "create:mechanical_pump" },
+    "P": { "item": "minecraft:iron_bars" }
+  },
+  "result": { "id": "astronautics:co2_scrubber", "count": 1 }
+}

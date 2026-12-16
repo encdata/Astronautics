@@ -9,6 +9,7 @@
     "astronautics:center_of_mass_core",
     "astronautics:oxygen_distributor",
     "astronautics:oxygen_compressor",
+    "astronautics:co2_scrubber",
     "astronautics:moon_stone",
     "astronautics:moon_stone_stairs",
     "astronautics:moon_stone_slab",

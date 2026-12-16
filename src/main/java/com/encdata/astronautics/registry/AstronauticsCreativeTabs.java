@@ -42,6 +42,8 @@ public final class AstronauticsCreativeTabs {
                         .add(stack(AstronauticsItems.HEAT_SHIELD_GLUE))
                         .add(stack(AstronauticsBlocks.OXYGEN_DISTRIBUTOR_ITEM))
                         .add(stack(AstronauticsBlocks.OXYGEN_COMPRESSOR_ITEM))
+                        .add(stack(AstronauticsBlocks.CO2_SCRUBBER_ITEM))
+                        .add(stack(AstronauticsItems.CO2_FILTER))
                         .add(stack(AstronauticsItems.EMPTY_OXYGEN_TANK))
                         .add(AstronauticsCreativeTabs::fullOxygenTank)
                         .add(stack(AstronauticsItems.SPACE_SUIT_HELMET))

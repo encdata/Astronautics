@@ -16,6 +16,7 @@ import com.encdata.astronautics.client.screens.AstraComputerScreen;
 import com.encdata.astronautics.client.screens.NanoApplicationClient;
 import com.encdata.astronautics.api.astra.client.AstraComputerApplicationClientRegistry;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.client.CenterOfMassCoreRenderer;
+import com.encdata.astronautics.content.blocks.co2_scrubber.client.CarbonDioxideScrubberScreen;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.client.OxygenCompressorScreen;
 import com.encdata.astronautics.client.screens.ShipComputationModuleScreen;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
@@ -72,6 +73,7 @@ public final class AstronauticsClientModEvents {
                 ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "nano"), NanoApplicationClient::new);
         event.register(AstronauticsMenus.OXYGEN_DISTRIBUTOR.get(), OxygenDistributorScreen::new);
         event.register(AstronauticsMenus.OXYGEN_COMPRESSOR.get(), OxygenCompressorScreen::new);
+        event.register(AstronauticsMenus.CO2_SCRUBBER.get(), CarbonDioxideScrubberScreen::new);
         event.register(AstronauticsMenus.SHIP_COMPUTATION_MODULE.get(), ShipComputationModuleScreen::new);
         event.register(AstronauticsMenus.ASTRA_COMPUTER.get(), AstraComputerScreen::new);
     }

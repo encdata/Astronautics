@@ -7,6 +7,7 @@
   "mixins": [
     "AtmosphereBlockUpdateMixin",
     "AtmosphereLevelSetBlockMixin",
+    "BoneMealItemMixin",
     "WorldBorderMixin",
     "MergedMassTrackerMixin",
     "SableSubLevelRemovalMixin",

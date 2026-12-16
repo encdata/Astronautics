@@ -4,6 +4,7 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlock;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBlock;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlock;
+import com.encdata.astronautics.content.blocks.co2_scrubber.CarbonDioxideScrubberBlock;
 import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableBlock;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlock;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlock;
@@ -98,6 +99,15 @@ public final class AstronauticsBlocks {
                     .requiresCorrectToolForDrops()));
 
     public static final Supplier<Item> OXYGEN_COMPRESSOR_ITEM = blockItem("oxygen_compressor", OXYGEN_COMPRESSOR);
+
+    public static final Supplier<Block> CO2_SCRUBBER = BLOCKS.register("co2_scrubber", () ->
+            new CarbonDioxideScrubberBlock(BlockBehaviour.Properties.of()
+                    .strength(3.5F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()
+                    .requiresCorrectToolForDrops()));
+
+    public static final Supplier<Item> CO2_SCRUBBER_ITEM = blockItem("co2_scrubber", CO2_SCRUBBER);
 
     public static final Supplier<Block> LUNAR_SOIL = BLOCKS.register("lunar_soil", () ->
             new ColoredFallingBlock(new ColorRGBA(0x876B62), BlockBehaviour.Properties.ofFullCopy(Blocks.SAND)

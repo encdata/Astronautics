@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["PBP", "CFC", "PBP"],
+  "key": {
+    "P": { "item": "minecraft:paper" },
+    "B": { "item": "create:brass_sheet" },
+    "C": { "item": "minecraft:charcoal" },
+    "F": { "item": "create:filter" }
+  },
+  "result": { "id": "astronautics:co2_filter", "count": 1 }
+}

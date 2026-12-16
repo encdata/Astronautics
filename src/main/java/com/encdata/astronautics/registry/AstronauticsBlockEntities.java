@@ -4,6 +4,7 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlockEntity;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBlockEntity;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
+import com.encdata.astronautics.content.blocks.co2_scrubber.CarbonDioxideScrubberBlockEntity;
 import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableBlockEntity;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlockEntity;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlockEntity;
@@ -46,6 +47,10 @@ public final class AstronauticsBlockEntities {
     public static final Supplier<BlockEntityType<OxygenCompressorBlockEntity>> OXYGEN_COMPRESSOR = BLOCK_ENTITIES.register(
             "oxygen_compressor", () -> BlockEntityType.Builder.of(
                     OxygenCompressorBlockEntity::new, AstronauticsBlocks.OXYGEN_COMPRESSOR.get()).build(null));
+
+    public static final Supplier<BlockEntityType<CarbonDioxideScrubberBlockEntity>> CO2_SCRUBBER = BLOCK_ENTITIES.register(
+            "co2_scrubber", () -> BlockEntityType.Builder.of(
+                    CarbonDioxideScrubberBlockEntity::new, AstronauticsBlocks.CO2_SCRUBBER.get()).build(null));
 
     public static final Supplier<BlockEntityType<NavigationTableBlockEntity>> NAVIGATION_TABLE = BLOCK_ENTITIES.register(
             "navigation_table", () -> BlockEntityType.Builder.of(

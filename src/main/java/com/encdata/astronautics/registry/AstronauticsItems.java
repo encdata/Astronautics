@@ -34,6 +34,7 @@ public final class AstronauticsItems {
     public static final Supplier<Item> EMPTY_OXYGEN_TANK = register("empty_oxygen_tank", uncommon());
     public static final Supplier<Item> OXYGEN_TANK = ITEMS.register("oxygen_tank",
             () -> new OxygenTankItem(uncommon()));
+    public static final Supplier<Item> CO2_FILTER = register("co2_filter", uncommon().durability(2_000));
     public static final Supplier<Item> SPACE_SUIT_HELMET = ITEMS.register("space_suit_helmet",
             () -> new SpaceSuitItem(ArmorMaterials.IRON, ArmorItem.Type.HELMET, uncommon()));
     public static final Supplier<Item> SPACE_SUIT_CHESTPLATE = ITEMS.register("space_suit_chestplate",

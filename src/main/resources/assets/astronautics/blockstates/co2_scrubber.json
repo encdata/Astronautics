@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "powered=false": { "model": "astronautics:block/co2_scrubber" },
+    "powered=true": { "model": "astronautics:block/co2_scrubber_powered" }
+  }
+}

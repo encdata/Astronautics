@@ -51,8 +51,10 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.BonemealEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.level.block.CropGrowEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -100,6 +102,9 @@ public final class Astronautics {
         modEventBus.addListener(AstronauticsServerRegistrations::registerCapabilities);
         NeoForge.EVENT_BUS.addListener(AstronauticsServerRegistrations::registerReloadListeners);
         NeoForge.EVENT_BUS.addListener(this::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(this::onCropGrowPre);
+        NeoForge.EVENT_BUS.addListener(this::onCropGrowPost);
+        NeoForge.EVENT_BUS.addListener(this::onBonemeal);
         NeoForge.EVENT_BUS.addListener(this::onServerTick);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
@@ -192,6 +197,26 @@ public final class Astronautics {
         if (event.getEntity() instanceof ServerPlayer player) {
             AstronauticsPlayerTickHandler.tick(player, AstronauticsNetworkSync::syncBreathability);
             AstronauticsNetworkSync.syncSpaceGrid(player);
+        }
+    }
+
+    private void onCropGrowPre(CropGrowEvent.Pre event) {
+        if (event.getLevel() instanceof Level level
+                && !ShipAtmosphereSystem.canCropGrow(level, event.getPos())) {
+            event.setResult(CropGrowEvent.Pre.Result.DO_NOT_GROW);
+        }
+    }
+
+    private void onCropGrowPost(CropGrowEvent.Post event) {
+        if (event.getLevel() instanceof Level level) {
+            ShipAtmosphereSystem.cropGrew(level, event.getPos());
+        }
+    }
+
+    private void onBonemeal(BonemealEvent event) {
+        if (event.getLevel().isClientSide || !event.isValidBonemealTarget()) return;
+        if (!ShipAtmosphereSystem.canCropGrow(event.getLevel(), event.getPos())) {
+            event.setSuccessful(false);
         }
     }
 

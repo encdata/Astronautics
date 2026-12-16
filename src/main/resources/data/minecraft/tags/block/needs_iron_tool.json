@@ -9,6 +9,7 @@
     "astronautics:center_of_mass_core",
     "astronautics:oxygen_distributor",
     "astronautics:oxygen_compressor",
+    "astronautics:co2_scrubber",
     "astronautics:mars_diamond_ore",
     "astronautics:venus_gold_ore"
   ]

@@ -17,7 +17,7 @@ final class RoomAtmosphereData extends SavedData {
     private static final Factory<RoomAtmosphereData> FACTORY =
             new Factory<>(RoomAtmosphereData::new, RoomAtmosphereData::load);
     private final Map<String, ShipAtmosphereScanner.ShipAtmosphere> atmospheres = new HashMap<>();
-    private final Map<String, Long> oxygenRevisions = new HashMap<>();
+    private final Map<String, Long> gasRevisions = new HashMap<>();
 
     static RoomAtmosphereData get(ServerLevel level) {
         return level.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY, "astronautics_room_air");
@@ -29,22 +29,22 @@ final class RoomAtmosphereData extends SavedData {
 
     void track(String key, ShipAtmosphereScanner.ShipAtmosphere atmosphere) {
         if (atmosphere.rooms().isEmpty()) {
-            oxygenRevisions.remove(key);
+            gasRevisions.remove(key);
             if (atmospheres.remove(key) != null) setDirty();
             return;
         }
 
-        long revision = atmosphere.oxygenRevision();
+        long revision = atmosphere.gasRevision();
         ShipAtmosphereScanner.ShipAtmosphere previous = atmospheres.get(key);
-        Long previousRevision = oxygenRevisions.get(key);
+        Long previousRevision = gasRevisions.get(key);
         if (previous == atmosphere && previousRevision != null && previousRevision == revision) return;
         atmospheres.put(key, atmosphere);
-        oxygenRevisions.put(key, revision);
+        gasRevisions.put(key, revision);
         setDirty();
     }
 
     void remove(String key) {
-        oxygenRevisions.remove(key);
+        gasRevisions.remove(key);
         if (atmospheres.remove(key) != null) setDirty();
     }
 
@@ -53,9 +53,10 @@ final class RoomAtmosphereData extends SavedData {
         atmospheres.forEach((key, atmosphere) -> {
             ListTag rooms = new ListTag();
             for (var room : atmosphere.rooms()) {
-                if (room.oxygenMoles <= 0.0 || room.cells.isEmpty()) continue;
+                if ((room.oxygenMoles <= 0.0 && room.carbonDioxideMoles <= 0.0) || room.cells.isEmpty()) continue;
                 CompoundTag encoded = new CompoundTag();
                 encoded.putDouble("oxygen", room.oxygenMoles);
+                encoded.putDouble("carbon_dioxide", room.carbonDioxideMoles);
                 encoded.putDouble("volume", room.freeVolumeM3);
                 long[] cells = new long[room.cellVolumes.size() * 2];
                 int index = 0;
@@ -86,6 +87,7 @@ final class RoomAtmosphereData extends SavedData {
                 var room = new ShipAtmosphereScanner.Compartment(volumes, false, false);
                 room.freeVolumeM3 = encoded.getDouble("volume");
                 room.oxygenMoles = encoded.getDouble("oxygen");
+                room.carbonDioxideMoles = encoded.getDouble("carbon_dioxide");
                 rooms.add(room);
             }
             data.atmospheres.put(key, new ShipAtmosphereScanner.ShipAtmosphere(rooms));

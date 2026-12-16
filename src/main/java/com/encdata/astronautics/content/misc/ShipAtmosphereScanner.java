@@ -1,6 +1,6 @@
 package com.encdata.astronautics.content.misc;
 
-import com.encdata.astronautics.api.atmosphere.OxygenProvider;
+import com.encdata.astronautics.api.atmosphere.AtmosphereUnit;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceCatalog;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
@@ -54,7 +54,7 @@ final class ShipAtmosphereScanner {
     }
 
     static ShipAtmosphere scanWorldRooms(Level level,
-                                         Map<Long, OxygenProvider> units,
+                                         Map<Long, AtmosphereUnit> units,
                                          ShipAtmosphere previous) {
         List<Seed> seeds = new ArrayList<>();
         for (var entry : units.entrySet()) {
@@ -194,6 +194,7 @@ final class ShipAtmosphereScanner {
                 LongSet reachableCells = room.reachesExterior ? new LongOpenHashSet(room.cells) : LongOpenHashSet.of();
                 boolean wasUnsealed = !room.sealed;
                 room.setOxygenMoles(0.0);
+                room.setCarbonDioxideMoles(0.0);
                 if (wasUnsealed) room.freeVolumeM3 = 0.0;
                 for (Compartment oldRoom : previous.rooms) {
                     double overlap = room.overlapVolume(oldRoom);
@@ -201,6 +202,8 @@ final class ShipAtmosphereScanner {
                     if (overlap == 0 || totalOverlap == 0) continue;
                     double share = overlap / totalOverlap;
                     room.setOxygenMoles(room.oxygenMoles + oldRoom.oxygenMoles * share);
+                    room.setCarbonDioxideMoles(
+                            room.carbonDioxideMoles + oldRoom.carbonDioxideMoles * share);
                     if (wasUnsealed) {
                         room.freeVolumeM3 += oldRoom.freeVolumeM3 * share;
                         previousCells.addAll(oldRoom.cells);
@@ -215,11 +218,13 @@ final class ShipAtmosphereScanner {
             }
             if (bounds == null) {
                 for (Compartment oldRoom : previous.rooms) {
-                    if (totalOverlapByOldRoom.get(oldRoom) == 0.0 && oldRoom.oxygenMoles > 0.0
+                    if (totalOverlapByOldRoom.get(oldRoom) == 0.0
+                            && (oldRoom.oxygenMoles > 0.0 || oldRoom.carbonDioxideMoles > 0.0)
                             && oldRoom.cells.longStream().anyMatch(pos -> !level.hasChunkAt(BlockPos.of(pos)))) {
                         Compartment unloaded = new Compartment(oldRoom.cellVolumes, false, false);
                         unloaded.freeVolumeM3 = oldRoom.freeVolumeM3;
                         unloaded.setOxygenMoles(oldRoom.oxygenMoles);
+                        unloaded.setCarbonDioxideMoles(oldRoom.carbonDioxideMoles);
                         rooms.add(unloaded);
                     }
                 }
@@ -404,9 +409,9 @@ final class ShipAtmosphereScanner {
                 || pos.getZ() < bounds.minZ() || pos.getZ() > bounds.maxZ();
     }
 
-    private record Seed(BlockPos pos, List<Start> starts, Long distributor) {
+    private record Seed(BlockPos pos, List<Start> starts, Long atmosphereUnit) {
         void addTo(Compartment room) {
-            if (distributor != null) room.distributors.add(distributor);
+            if (atmosphereUnit != null) room.atmosphereUnits.add(atmosphereUnit);
             else room.ports.add(pos.asLong());
         }
     }
@@ -601,14 +606,14 @@ final class ShipAtmosphereScanner {
         }
     }
 
-    record UnitRef(OxygenProvider unit, ServerSubLevel subLevel) {}
+    record UnitRef(AtmosphereUnit unit, ServerSubLevel subLevel) {}
 
     record Vent(BlockPos position, Direction direction, double area) {}
 
     static final class ShipAtmosphere {
         private final List<Compartment> rooms;
         private final Map<Long, List<Compartment>> roomsByChunk;
-        private long oxygenRevision;
+        private long gasRevision;
 
         ShipAtmosphere(List<Compartment> rooms) {
             this.rooms = rooms;
@@ -636,8 +641,8 @@ final class ShipAtmosphereScanner {
             return rooms;
         }
 
-        long oxygenRevision() {
-            return oxygenRevision;
+        long gasRevision() {
+            return gasRevision;
         }
 
         Compartment roomAt(BlockPos pos) {
@@ -668,7 +673,7 @@ final class ShipAtmosphereScanner {
         static final double BREATHABLE_OXYGEN_PRESSURE_PA = 16_000.0;
         final LongSet cells;
         final Long2DoubleOpenHashMap cellVolumes;
-        final Set<Long> distributors = new HashSet<>();
+        final Set<Long> atmosphereUnits = new HashSet<>();
         final Set<Long> ports = new HashSet<>();
         final List<Vent> vents = new ArrayList<>();
         ShipAtmosphere atmosphere;
@@ -680,6 +685,7 @@ final class ShipAtmosphereScanner {
         boolean ambientExterior;
         double freeVolumeM3;
         double oxygenMoles;
+        double carbonDioxideMoles;
 
         Compartment(Long2DoubleOpenHashMap cellVolumes, boolean sealed, boolean reachesExterior) {
             this.cellVolumes = cellVolumes;
@@ -695,6 +701,12 @@ final class ShipAtmosphereScanner {
                     / freeVolumeM3;
         }
 
+        double carbonDioxidePartialPressurePa() {
+            return freeVolumeM3 <= 0.0 ? 0.0
+                    : carbonDioxideMoles * OxygenStorage.GAS_CONSTANT * OxygenStorage.ROOM_TEMPERATURE_K
+                    / freeVolumeM3;
+        }
+
         double targetOxygenMoles() {
             return freeVolumeM3 * OxygenStorage.TARGET_OXYGEN_PRESSURE_PA
                     / (OxygenStorage.GAS_CONSTANT * OxygenStorage.ROOM_TEMPERATURE_K);
@@ -703,7 +715,13 @@ final class ShipAtmosphereScanner {
         void setOxygenMoles(double value) {
             if (Double.doubleToLongBits(oxygenMoles) == Double.doubleToLongBits(value)) return;
             oxygenMoles = value;
-            if (atmosphere != null) atmosphere.oxygenRevision++;
+            if (atmosphere != null) atmosphere.gasRevision++;
+        }
+
+        void setCarbonDioxideMoles(double value) {
+            if (Double.doubleToLongBits(carbonDioxideMoles) == Double.doubleToLongBits(value)) return;
+            carbonDioxideMoles = value;
+            if (atmosphere != null) atmosphere.gasRevision++;
         }
 
         boolean sharesAirComponent(Compartment other) {
@@ -726,7 +744,8 @@ final class ShipAtmosphereScanner {
                 }
             });
             setOxygenMoles(oxygenMoles + other.oxygenMoles);
-            distributors.addAll(other.distributors);
+            setCarbonDioxideMoles(carbonDioxideMoles + other.carbonDioxideMoles);
+            atmosphereUnits.addAll(other.atmosphereUnits);
             ports.addAll(other.ports);
             vents.addAll(other.vents);
             sealed &= other.sealed;

@@ -25,41 +25,59 @@ public final class AstronauticsAtmosphereApi {
     public static final double ROOM_TEMPERATURE_K = OxygenStorage.ROOM_TEMPERATURE_K;
     public static final ResourceLocation OXYGEN =
             ResourceLocation.fromNamespaceAndPath("astronautics", "oxygen");
+    public static final ResourceLocation CARBON_DIOXIDE =
+            ResourceLocation.fromNamespaceAndPath("astronautics", "carbon_dioxide");
 
     private AstronauticsAtmosphereApi() {}
 
     public static void registerOxygenProvider(OxygenProvider provider) {
-        Objects.requireNonNull(provider, "provider");
-        Level level = provider.getLevel();
-        if (level == null || level.isClientSide || provider.isRemoved()) return;
-        var subLevel = Sable.HELPER.getContaining(level, provider.getBlockPos());
+        registerAtmosphereUnit(provider);
+    }
+
+    public static void registerAtmosphereUnit(AtmosphereUnit unit) {
+        Objects.requireNonNull(unit, "unit");
+        Level level = unit.getLevel();
+        if (level == null || level.isClientSide || unit.isRemoved()) return;
+        var subLevel = Sable.HELPER.getContaining(level, unit.getBlockPos());
         if (subLevel instanceof ServerSubLevel serverSubLevel) {
-            registerOxygenProvider(provider, serverSubLevel);
+            registerAtmosphereUnit(unit, serverSubLevel);
         } else {
-            ShipAtmosphereSystem.registerWorld(provider);
+            ShipAtmosphereSystem.registerWorld(unit);
         }
     }
 
     public static void registerOxygenProvider(OxygenProvider provider, ServerSubLevel subLevel) {
-        Objects.requireNonNull(provider, "provider");
+        registerAtmosphereUnit(provider, subLevel);
+    }
+
+    public static void registerAtmosphereUnit(AtmosphereUnit unit, ServerSubLevel subLevel) {
+        Objects.requireNonNull(unit, "unit");
         Objects.requireNonNull(subLevel, "subLevel");
-        Level level = provider.getLevel();
-        if (level == null || level.isClientSide || provider.isRemoved()) return;
+        Level level = unit.getLevel();
+        if (level == null || level.isClientSide || unit.isRemoved()) return;
         if (subLevel.getLevel() != level || subLevel.isRemoved()) {
-            throw new IllegalArgumentException("provider and sublevel must belong to the same live server level");
+            throw new IllegalArgumentException("unit and sublevel must belong to the same live server level");
         }
-        if (Sable.HELPER.getContaining(level, provider.getBlockPos()) != subLevel) {
-            throw new IllegalArgumentException("provider must be inside the registered sublevel");
+        if (Sable.HELPER.getContaining(level, unit.getBlockPos()) != subLevel) {
+            throw new IllegalArgumentException("unit must be inside the registered sublevel");
         }
-        ShipAtmosphereSystem.register(provider, subLevel);
+        ShipAtmosphereSystem.register(unit, subLevel);
     }
 
     public static void unregisterOxygenProvider(OxygenProvider provider) {
-        ShipAtmosphereSystem.unregister(Objects.requireNonNull(provider, "provider"));
+        unregisterAtmosphereUnit(provider);
+    }
+
+    public static void unregisterAtmosphereUnit(AtmosphereUnit unit) {
+        ShipAtmosphereSystem.unregister(Objects.requireNonNull(unit, "unit"));
     }
 
     public static void requestAtmosphereRescan(OxygenProvider provider) {
-        ShipAtmosphereSystem.requestRescan(Objects.requireNonNull(provider, "provider"));
+        requestAtmosphereRescan((AtmosphereUnit) provider);
+    }
+
+    public static void requestAtmosphereRescan(AtmosphereUnit unit) {
+        ShipAtmosphereSystem.requestRescan(Objects.requireNonNull(unit, "unit"));
     }
 
     public static boolean canBreathe(Player player) {
@@ -75,19 +93,22 @@ public final class AstronauticsAtmosphereApi {
     }
 
     public static Optional<AtmosphereState> atmosphereAt(LivingEntity entity) {
-        return oxygenAt(entity).map(AstronauticsAtmosphereApi::atmosphereState);
+        return oxygenAt(entity).map(room -> atmosphereState(room,
+                ShipAtmosphereSystem.carbonDioxideAt(entity).orElse(GasSpeciesState.ZERO)));
     }
 
     public static Optional<AtmosphereState> atmosphereAt(Level level, BlockPos position) {
         return ShipAtmosphereSystem.oxygenAt(Objects.requireNonNull(level, "level"),
                         Objects.requireNonNull(position, "position"))
-                .map(AstronauticsAtmosphereApi::atmosphereState);
+                .map(room -> atmosphereState(room,
+                        ShipAtmosphereSystem.carbonDioxideAt(level, position).orElse(GasSpeciesState.ZERO)));
     }
 
-    private static AtmosphereState atmosphereState(OxygenRoomState room) {
+    private static AtmosphereState atmosphereState(OxygenRoomState room, GasSpeciesState carbonDioxide) {
         return new AtmosphereState(room.freeVolumeM3(), OxygenStorage.ROOM_TEMPERATURE_K,
-                room.sealed(), room.leaking(), Map.of(OXYGEN,
-                new GasSpeciesState(room.oxygenMoles(), room.oxygenPartialPressurePa())));
+                room.sealed(), room.leaking(), Map.of(
+                OXYGEN, new GasSpeciesState(room.oxygenMoles(), room.oxygenPartialPressurePa()),
+                CARBON_DIOXIDE, carbonDioxide));
     }
 
     public static int getStoredOxygen(ItemStack stack) {
