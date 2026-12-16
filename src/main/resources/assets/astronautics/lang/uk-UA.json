@@ -26,6 +26,7 @@
   "block.astronautics.navigation_table": "Navigation Table",
   "gui.astronautics.navigation.empty": "no bodies loaded",
   "gui.astronautics.navigation.kind.star": "Star",
+  "gui.astronautics.navigation.kind.black_hole": "Black Hole",
   "gui.astronautics.navigation.kind.planet": "Planet",
   "gui.astronautics.navigation.kind.moon": "Moon",
   "gui.astronautics.navigation.label.radius": "Radius",
