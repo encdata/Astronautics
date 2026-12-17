@@ -1,11 +1,13 @@
 package com.encdata.astronautics.client.screens;
 
 import com.encdata.astronautics.api.astra.client.AstraComputerApplicationClient;
+import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.MultilineTextField;
 import net.minecraft.client.gui.components.Whence;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 
@@ -61,7 +63,9 @@ public final class NanoApplicationClient implements AstraComputerApplicationClie
         List<FormattedCharSequence> lines = screen.applicationFont().split(
                 Component.literal(editor.value().isEmpty() ? " " : editor.value()), screen.applicationWidth() - 22);
         int visibleLines = Math.max(1, (screen.applicationHeight() - 49) / screen.applicationFont().lineHeight);
-        int cursorLine = cursorLine(editor.value(), editor.cursor());
+        int[] cursorPosition = cursorPosition(editor.value(), editor.cursor(),
+                screen.applicationFont().getSplitter(), screen.applicationWidth() - 22);
+        int cursorLine = cursorPosition[0];
         if (cursorLine < scrollOffset) scrollOffset = cursorLine;
         if (cursorLine >= scrollOffset + visibleLines) scrollOffset = cursorLine - visibleLines + 1;
         for (int i = 0; i < visibleLines && scrollOffset + i < lines.size(); i++) {
@@ -71,9 +75,9 @@ public final class NanoApplicationClient implements AstraComputerApplicationClie
         int relativeCursorLine = cursorLine - scrollOffset;
         if (relativeCursorLine >= 0 && relativeCursorLine < visibleLines
                 && (screen.applicationTicks() / 6) % 2 == 0) {
-            String prefix = editor.value().substring(0, Math.clamp(editor.cursor(), 0, editor.value().length()));
-            int lineStart = prefix.lastIndexOf('\n') + 1;
-            int x = 11 + screen.applicationFont().width(prefix.substring(lineStart));
+            int cursor = Math.clamp(editor.cursor(), cursorPosition[1], cursorPosition[2]);
+            int x = 11 + screen.applicationFont().width(
+                    editor.value().substring(cursorPosition[1], cursor));
             int y = 25 + relativeCursorLine * screen.applicationFont().lineHeight;
             graphics.fill(x, y, x + 1, y + screen.applicationFont().lineHeight, 0xFFB8B8B8);
         }
@@ -241,6 +245,7 @@ public final class NanoApplicationClient implements AstraComputerApplicationClie
         filenamePrompt = false;
         CompoundTag input = new CompoundTag();
         input.putString("path", savePath);
+        input.putString(CONTENTS, editor.value());
         screen.sendApplicationInput("save", input);
     }
 
@@ -249,9 +254,25 @@ public final class NanoApplicationClient implements AstraComputerApplicationClie
         screen.sendApplicationInput("close", new CompoundTag());
     }
 
-    private static int cursorLine(String text, int cursor) {
-        int line = 0;
-        for (int i = 0; i < Math.min(cursor, text.length()); i++) if (text.charAt(i) == '\n') line++;
-        return line;
+    private static int[] cursorPosition(String text, int cursor, StringSplitter splitter, int width) {
+        int position = Math.clamp(cursor, 0, text.length());
+        int[] result = {0, 0, text.length()};
+        if (text.isEmpty()) return result;
+
+        int[] visualLine = {0};
+        splitter.splitLines(text, width, Style.EMPTY, false, (style, start, end) -> {
+            if (position >= start && position <= end) {
+                result[0] = visualLine[0];
+                result[1] = start;
+                result[2] = end;
+            }
+            visualLine[0]++;
+        });
+        if (position == text.length() && text.endsWith("\n")) {
+            result[0] = visualLine[0];
+            result[1] = position;
+            result[2] = position;
+        }
+        return result;
     }
 }

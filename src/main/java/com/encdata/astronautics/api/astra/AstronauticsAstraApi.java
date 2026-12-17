@@ -1,5 +1,7 @@
 package com.encdata.astronautics.api.astra;
 
+import java.util.Locale;
+
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -107,10 +109,16 @@ public final class AstronauticsAstraApi {
             if (id != null) modules.add(new RegisteredScriptModule(id, module));
         });
         List<RegisteredScriptModule> exact = modules.stream()
-                .filter(module -> module.id().toString().equals(name))
+                .filter(module -> module.id().toString().equals(name) || module.id().getPath().equals(name))
                 .toList();
         if (!exact.isEmpty()) return exact;
-        return modules.stream().filter(module -> module.id().getPath().equals(name)).toList();
+        String normalizedName = normalizeModuleName(name);
+        return modules.stream().filter(module -> normalizeModuleName(module.id().toString()).equals(normalizedName)
+                || normalizeModuleName(module.id().getPath()).equals(normalizedName)).toList();
+    }
+
+    private static String normalizeModuleName(String name) {
+        return name.replace("_", "").replace("-", "").toLowerCase(Locale.ROOT);
     }
 
     public record RegisteredCommand(ResourceLocation id, AstraComputerCommand command) {}

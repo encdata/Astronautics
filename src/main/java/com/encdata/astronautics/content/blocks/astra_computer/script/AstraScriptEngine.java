@@ -22,18 +22,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Set;
-import java.util.concurrent.ArrayBlockingQueue;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public final class AstraScriptEngine {
@@ -49,41 +50,41 @@ public final class AstraScriptEngine {
     private static final long MAX_ALLOCATED_BYTES = 8_388_608L;
     private static final long MAX_EXECUTION_NANOS = TimeUnit.SECONDS.toNanos(2);
     private static final long MAX_QUEUE_WAIT_NANOS = TimeUnit.SECONDS.toNanos(30);
-    private static final int MAX_WORKER_THREADS = Math.max(2,
-            Math.min(16, java.lang.Runtime.getRuntime().availableProcessors() - 1));
+    private static final int MAX_CONCURRENT_SCRIPTS = 2;
     private static final int MAX_TOTAL_SCRIPTS = 100;
-    private static final int MAX_QUEUED_SCRIPTS = MAX_TOTAL_SCRIPTS - MAX_WORKER_THREADS;
     private static final Set<String> THREE_CHARACTER_OPERATORS = Set.of("//=", "..=", "...");
     private static final Set<String> TWO_CHARACTER_OPERATORS = Set.of(
             "==", "~=", "<=", ">=", "..", "//", "+=", "-=", "*=", "/=", "%=", "^=", "->");
     private static final List<String> COMPOUND_ASSIGNMENT_OPERATORS =
             List.of("+=", "-=", "*=", "/=", "//=", "%=", "^=", "..=");
-    private static final AtomicInteger WORKER_IDS = new AtomicInteger();
-    private static final ThreadFactory SCRIPT_THREAD_FACTORY = task -> {
-        Thread thread = new Thread(task, "astra-script-" + WORKER_IDS.incrementAndGet());
-        thread.setDaemon(true);
-        return thread;
-    };
-    private static final ExecutorService SCRIPT_EXECUTOR = new ThreadPoolExecutor(
-            MAX_WORKER_THREADS, MAX_WORKER_THREADS, 0L, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(MAX_QUEUED_SCRIPTS), SCRIPT_THREAD_FACTORY,
-            new ThreadPoolExecutor.AbortPolicy());
+    private static final ExecutorService SCRIPT_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final Semaphore SCRIPT_CAPACITY = new Semaphore(MAX_TOTAL_SCRIPTS);
+    private static final Semaphore SCRIPT_EXECUTION_PERMITS = new Semaphore(MAX_CONCURRENT_SCRIPTS);
+    private static final Map<MinecraftServer, PriorityQueue<ScheduledWait>> SCHEDULED_WAITS =
+            new IdentityHashMap<>();
+    private static final Map<AstraComputerBlockEntity, Map<UUID, Set<ScriptTask>>> ACTIVE_SCRIPT_TASKS =
+            new IdentityHashMap<>();
 
     private final AstraComputerCommandContext commandContext;
     private final MinecraftServer server;
     private final AstraComputerBlockEntity computer;
-    private final long deadlineNanos;
+    private final ExecutionPermit executionPermit;
+    private final Consumer<String> streamOutput;
+    private long deadlineNanos;
     private final AstraScriptExecutionContext scriptContext;
     private final List<String> output = new ArrayList<>();
     private int outputCharacters;
     private String workingDirectory;
 
     private AstraScriptEngine(AstraComputerCommandContext commandContext,
-                              MinecraftServer server, AstraComputerBlockEntity computer, long deadlineNanos) {
+                              MinecraftServer server, AstraComputerBlockEntity computer, long deadlineNanos,
+                              ExecutionPermit executionPermit, Consumer<String> streamOutput) {
         this.commandContext = commandContext;
         this.server = server;
         this.computer = computer;
         this.deadlineNanos = deadlineNanos;
+        this.executionPermit = executionPermit;
+        this.streamOutput = streamOutput;
         workingDirectory = commandContext.workingDirectory();
         scriptContext = new AstraScriptExecutionContext(commandContext, () -> workingDirectory, this::changeDirectory);
     }
@@ -91,31 +92,61 @@ public final class AstraScriptEngine {
     public static AstraComputerCommandResult execute(AstraComputerCommandContext context, String source,
                                                      List<String> arguments) throws IOException {
         return execute(context, source, arguments, context.level().getServer(), requireComputer(context),
-                System.nanoTime() + MAX_EXECUTION_NANOS);
+                System.nanoTime() + MAX_EXECUTION_NANOS, null, null);
     }
 
     public static void executeAsync(AstraComputerCommandContext context, String source, List<String> arguments,
                                     Consumer<AstraComputerCommandResult> completion)
             throws IOException {
+        executeAsync(context, source, arguments, ignored -> {}, completion);
+    }
+
+    public static void executeAsync(AstraComputerCommandContext context, String source, List<String> arguments,
+                                    Consumer<String> streamOutput,
+                                    Consumer<AstraComputerCommandResult> completion) throws IOException {
         if (source.length() > MAX_SCRIPT_SOURCE_CHARACTERS) throw new IOException("script exceeds 256 KiB");
         MinecraftServer server = context.level().getServer();
         AstraComputerBlockEntity computer = requireComputer(context);
+        UUID owner = context.player().getUUID();
+        if (!SCRIPT_CAPACITY.tryAcquire()) throw new IOException("script limit reached");
         long submittedAtNanos = System.nanoTime();
+        ScriptTask task = new ScriptTask();
+        registerScriptTask(computer, owner, task);
         try {
             SCRIPT_EXECUTOR.execute(() -> {
-                long startedAtNanos = System.nanoTime();
-                AstraComputerCommandResult result = startedAtNanos - submittedAtNanos > MAX_QUEUE_WAIT_NANOS
-                        ? AstraComputerCommandResult.error(context.workingDirectory(), "script queue wait limit reached")
-                        : execute(context, source, arguments, server, computer,
-                                startedAtNanos + MAX_EXECUTION_NANOS);
-                server.execute(() -> {
-                    if (context.level().hasChunkAt(context.computerPosition())
-                            && context.level().getBlockEntity(context.computerPosition()) == computer) {
-                        completion.accept(result);
+                Thread scriptThread = Thread.currentThread();
+                task.thread = scriptThread;
+                ExecutionPermit permit = new ExecutionPermit();
+                try {
+                    if (task.cancelled.get()) return;
+                    permit.acquire();
+                    if (task.cancelled.get()) return;
+                    long startedAtNanos = System.nanoTime();
+                    AstraComputerCommandResult result;
+                    if (startedAtNanos - submittedAtNanos > MAX_QUEUE_WAIT_NANOS) {
+                        result = AstraComputerCommandResult.error(context.workingDirectory(),
+                                "script queue wait limit reached");
+                    } else {
+                        result = execute(context, source, arguments, server, computer,
+                                System.nanoTime() + MAX_EXECUTION_NANOS, permit, streamOutput);
                     }
-                });
+                    server.execute(() -> {
+                        if (context.level().hasChunkAt(context.computerPosition())
+                                && context.level().getBlockEntity(context.computerPosition()) == computer) {
+                            completion.accept(result);
+                        }
+                    });
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    permit.release();
+                    unregisterScriptTask(computer, owner, task);
+                    SCRIPT_CAPACITY.release();
+                }
             });
         } catch (RejectedExecutionException exception) {
+            unregisterScriptTask(computer, owner, task);
+            SCRIPT_CAPACITY.release();
             throw new IOException("script workers are busy", exception);
         }
     }
@@ -123,8 +154,10 @@ public final class AstraScriptEngine {
     private static AstraComputerCommandResult execute(AstraComputerCommandContext context, String source,
                                                        List<String> arguments,
                                                        MinecraftServer server, AstraComputerBlockEntity computer,
-                                                       long deadlineNanos) {
-        AstraScriptEngine engine = new AstraScriptEngine(context, server, computer, deadlineNanos);
+                                                       long deadlineNanos, ExecutionPermit executionPermit,
+                                                       Consumer<String> streamOutput) {
+        AstraScriptEngine engine = new AstraScriptEngine(context, server, computer, deadlineNanos,
+                executionPermit, streamOutput);
         try {
             engine.checkDeadline();
             if (source.length() > MAX_SCRIPT_SOURCE_CHARACTERS) {
@@ -159,6 +192,152 @@ public final class AstraScriptEngine {
 
     private void checkDeadline() {
         if (System.nanoTime() >= deadlineNanos) throw new ScriptException("script time limit reached");
+    }
+
+    private void waitTicks(long ticks) {
+        if (server.isSameThread() || executionPermit == null) {
+            throw new ScriptException("wait requires asynchronous script execution");
+        }
+        CompletableFuture<Void> resumed = new CompletableFuture<>();
+        ScheduledWait scheduledWait = callOnServer(() -> {
+            synchronized (SCHEDULED_WAITS) {
+                ScheduledWait wait = new ScheduledWait(server.getTickCount() + ticks, resumed);
+                SCHEDULED_WAITS.computeIfAbsent(server, ignored -> new PriorityQueue<>()).add(wait);
+                return wait;
+            }
+        });
+        executionPermit.pause();
+        try {
+            resumed.get();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            removeScheduledWait(server, scheduledWait);
+            throw new ScriptException("script interrupted");
+        } catch (ExecutionException exception) {
+            throw scriptException(exception.getCause());
+        } finally {
+            if (!Thread.currentThread().isInterrupted()) executionPermit.resume();
+        }
+        deadlineNanos = System.nanoTime() + MAX_EXECUTION_NANOS;
+        callOnServer(() -> null);
+    }
+
+    public static void tick(MinecraftServer server) {
+        List<ScheduledWait> ready = new ArrayList<>();
+        synchronized (SCHEDULED_WAITS) {
+            PriorityQueue<ScheduledWait> waits = SCHEDULED_WAITS.get(server);
+            if (waits == null) return;
+            long tick = server.getTickCount();
+            while (!waits.isEmpty() && waits.peek().resumeAtTick() <= tick) ready.add(waits.remove());
+            if (waits.isEmpty()) SCHEDULED_WAITS.remove(server);
+        }
+        for (ScheduledWait wait : ready) wait.resumed().complete(null);
+    }
+
+    private static void removeScheduledWait(MinecraftServer server, ScheduledWait scheduledWait) {
+        synchronized (SCHEDULED_WAITS) {
+            PriorityQueue<ScheduledWait> waits = SCHEDULED_WAITS.get(server);
+            if (waits == null) return;
+            waits.remove(scheduledWait);
+            if (waits.isEmpty()) SCHEDULED_WAITS.remove(server);
+        }
+    }
+
+    public static void clearWaits(MinecraftServer server) {
+        PriorityQueue<ScheduledWait> waits;
+        synchronized (SCHEDULED_WAITS) {
+            waits = SCHEDULED_WAITS.remove(server);
+        }
+        if (waits != null) {
+            ScriptException exception = new ScriptException("server stopped");
+            for (ScheduledWait wait : waits) wait.resumed().completeExceptionally(exception);
+        }
+    }
+
+    public static void cancel(AstraComputerBlockEntity computer) {
+        List<ScriptTask> tasks;
+        synchronized (ACTIVE_SCRIPT_TASKS) {
+            Map<UUID, Set<ScriptTask>> active = ACTIVE_SCRIPT_TASKS.get(computer);
+            if (active == null) return;
+            tasks = active.values().stream().flatMap(Set::stream).toList();
+        }
+        for (ScriptTask task : tasks) task.cancel();
+    }
+
+    public static void cancel(AstraComputerBlockEntity computer, UUID owner) {
+        List<ScriptTask> tasks;
+        synchronized (ACTIVE_SCRIPT_TASKS) {
+            Map<UUID, Set<ScriptTask>> active = ACTIVE_SCRIPT_TASKS.get(computer);
+            if (active == null) return;
+            Set<ScriptTask> owned = active.get(owner);
+            if (owned == null) return;
+            tasks = List.copyOf(owned);
+        }
+        for (ScriptTask task : tasks) task.cancel();
+    }
+
+    private static void registerScriptTask(AstraComputerBlockEntity computer, UUID owner, ScriptTask task) {
+        synchronized (ACTIVE_SCRIPT_TASKS) {
+            ACTIVE_SCRIPT_TASKS.computeIfAbsent(computer, ignored -> new HashMap<>())
+                    .computeIfAbsent(owner, ignored -> new HashSet<>()).add(task);
+        }
+    }
+
+    private static void unregisterScriptTask(AstraComputerBlockEntity computer, UUID owner, ScriptTask task) {
+        synchronized (ACTIVE_SCRIPT_TASKS) {
+            Map<UUID, Set<ScriptTask>> active = ACTIVE_SCRIPT_TASKS.get(computer);
+            if (active == null) return;
+            Set<ScriptTask> owned = active.get(owner);
+            if (owned == null) return;
+            owned.remove(task);
+            if (owned.isEmpty()) active.remove(owner);
+            if (active.isEmpty()) ACTIVE_SCRIPT_TASKS.remove(computer);
+        }
+    }
+
+    private static final class ScriptTask {
+        private final AtomicBoolean cancelled = new AtomicBoolean();
+        private volatile Thread thread;
+
+        private void cancel() {
+            cancelled.set(true);
+            Thread runningThread = thread;
+            if (runningThread != null) runningThread.interrupt();
+        }
+    }
+
+    private record ScheduledWait(long resumeAtTick, CompletableFuture<Void> resumed)
+            implements Comparable<ScheduledWait> {
+        @Override
+        public int compareTo(ScheduledWait other) {
+            return Long.compare(resumeAtTick, other.resumeAtTick);
+        }
+    }
+
+    private static final class ExecutionPermit {
+        private boolean acquired;
+
+        private void acquire() throws InterruptedException {
+            SCRIPT_EXECUTION_PERMITS.acquire();
+            acquired = true;
+        }
+
+        private void pause() {
+            if (!acquired) throw new ScriptException("script execution permit is missing");
+            acquired = false;
+            SCRIPT_EXECUTION_PERMITS.release();
+        }
+
+        private void resume() {
+            SCRIPT_EXECUTION_PERMITS.acquireUninterruptibly();
+            acquired = true;
+        }
+
+        private void release() {
+            if (!acquired) return;
+            acquired = false;
+            SCRIPT_EXECUTION_PERMITS.release();
+        }
     }
 
     private <T> T callOnServer(Callable<T> operation) {
@@ -226,9 +405,25 @@ public final class AstraScriptEngine {
             appendOutput(String.join("\t", parts));
             return null;
         }));
+        globals.define("wait", new NativeFunction("wait", (runtime, values) -> {
+            double requestedTicks = number(argument(values, 0, "wait expects a tick count"));
+            if (!Double.isFinite(requestedTicks) || requestedTicks < 1
+                    || requestedTicks > 1_000_000 || requestedTicks != Math.rint(requestedTicks)) {
+                throw new ScriptException("wait expects a whole tick count from 1 to 1000000");
+            }
+            runtime.waitTicks((long) requestedTicks);
+            return null;
+        }));
         globals.define("require", new NativeFunction("require", (runtime, values) -> {
             return runtime.requireModule(argument(values, 0, "require expects a module name"));
         }));
+        AstraScriptTable modules = new AstraScriptTable();
+        modules.put("GetModule", new NativeFunction("Modules:GetModule", (runtime, values) -> {
+            int nameIndex = !values.isEmpty() && values.getFirst() == modules ? 1 : 0;
+            return runtime.getRegisteredModule(argument(values, nameIndex,
+                    "Modules:GetModule expects a registered module name"));
+        }));
+        globals.define("Modules", modules);
         globals.define("tostring", new NativeFunction("tostring", (runtime, values) ->
                 runtime.string(argument(values, 0, "tostring expects a value"))));
         globals.define("tonumber", new NativeFunction("tonumber", (runtime, values) -> numberOrNull(
@@ -300,8 +495,15 @@ public final class AstraScriptEngine {
         if (outputCharacters >= MAX_OUTPUT_CHARACTERS) return;
         String bounded = text.length() > MAX_OUTPUT_CHARACTERS - outputCharacters
                 ? text.substring(0, MAX_OUTPUT_CHARACTERS - outputCharacters) : text;
-        for (String line : bounded.split("\\R", -1)) output.add(line);
+        for (String line : bounded.split("\\R", -1)) {
+            if (streamOutput == null) output.add(line);
+            else streamOutput.accept(line);
+        }
         outputCharacters += bounded.length();
+    }
+
+    private void resetOutputBudget() {
+        outputCharacters = 0;
     }
 
     private static Object iterator(Object value, boolean arrayOnly) {
@@ -513,6 +715,25 @@ public final class AstraScriptEngine {
             return requireFileModule(name);
         }
 
+        private Object getRegisteredModule(Object moduleArgument) {
+            if (!(moduleArgument instanceof String name)) {
+                throw new ScriptException("Modules:GetModule expects a module name");
+            }
+            String loadedId = moduleNames.get(name);
+            if (loadedId != null) return loadedModules.get(loadedId);
+            List<AstronauticsAstraApi.RegisteredScriptModule> modules =
+                    engine.callOnServer(() -> AstronauticsAstraApi.scriptModulesNamed(name));
+            if (modules.isEmpty()) throw new ScriptException("no registered module named " + name);
+            if (modules.size() > 1) throw new ScriptException("ambiguous module " + name);
+            AstronauticsAstraApi.RegisteredScriptModule module = modules.getFirst();
+            String id = module.id().toString();
+            Object namespace = loadedModules.computeIfAbsent(id, ignored -> engine.loadModule(module));
+            moduleNames.put(name, id);
+            moduleNames.put(id, id);
+            moduleNames.put(module.id().getPath(), id);
+            return namespace;
+        }
+
         private Object requireFileModule(String name) {
             if (requiredModuleCount >= MAX_REQUIRED_MODULES) {
                 throw new ScriptException("required module limit reached");
@@ -627,8 +848,15 @@ public final class AstraScriptEngine {
         }
 
         private void step() {
+            if (Thread.currentThread().isInterrupted()) throw new ScriptException("script interrupted");
             if (--remainingInstructions < 0) throw new ScriptException("script instruction limit reached");
             if ((remainingInstructions & 63) == 0) engine.checkDeadline();
+        }
+
+        private void waitTicks(long ticks) {
+            engine.waitTicks(ticks);
+            remainingInstructions = MAX_INSTRUCTIONS;
+            engine.resetOutputBudget();
         }
 
         private void chargeValue(Object value) {
@@ -646,9 +874,6 @@ public final class AstraScriptEngine {
                 }
             } else if (value instanceof ScriptIterator iterator) {
                 chargeBytes(64L + iterator.entries().size() * 48L);
-            } else if (value instanceof MultiValue multiValue) {
-                chargeBytes(32L + multiValue.values().size() * 8L);
-                for (Object item : multiValue.values()) chargeValue(item);
             } else if (value instanceof MultiValue multiValue) {
                 chargeBytes(32L + multiValue.values().size() * 8L);
                 for (Object item : multiValue.values()) chargeValue(item);
@@ -1266,7 +1491,9 @@ public final class AstraScriptEngine {
                 }
                 return new AssignmentStatement(List.of(first), List.of(expression()), compoundOperator);
             }
-            if (first instanceof CallExpression) return new CallStatement(first);
+            if (first instanceof CallExpression || first instanceof MethodCallExpression) {
+                return new CallStatement(first);
+            }
             throw error(peek(), "expected assignment or function call");
         }
 

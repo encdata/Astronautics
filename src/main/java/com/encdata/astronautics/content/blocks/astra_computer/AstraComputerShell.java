@@ -41,12 +41,22 @@ public final class AstraComputerShell {
                                               int computerId, AstraComputerStorageService storage,
                                               String workingDirectory, String commandLine, boolean allowAsync,
                                               Consumer<AstraComputerCommandResult> completion) {
+        return execute(level, player, computerPosition, computerId, storage, workingDirectory, commandLine,
+                allowAsync, ignored -> {}, completion);
+    }
+
+    public AstraComputerCommandResult execute(ServerLevel level, ServerPlayer player, BlockPos computerPosition,
+                                              int computerId, AstraComputerStorageService storage,
+                                              String workingDirectory, String commandLine, boolean allowAsync,
+                                              Consumer<String> streamOutput,
+                                              Consumer<AstraComputerCommandResult> completion) {
         if (commandLine.length() > MAX_COMMAND_LENGTH) {
             return AstraComputerCommandResult.error(workingDirectory, "command is too long");
         }
 
         try {
             Objects.requireNonNull(completion, "completion");
+            Objects.requireNonNull(streamOutput, "streamOutput");
             List<String> tokens = tokenize(commandLine);
             if (tokens.isEmpty()) return AstraComputerCommandResult.success(workingDirectory, List.of());
             String commandName = tokens.getFirst();
@@ -81,7 +91,7 @@ public final class AstraComputerShell {
                 AtomicBoolean completed = new AtomicBoolean();
                 AtomicBoolean commandReturned = new AtomicBoolean();
                 AtomicReference<AstraComputerCommandResult> earlyResult = new AtomicReference<>();
-                asyncCommand.executeAsync(context, result -> {
+                asyncCommand.executeAsync(context, streamOutput, result -> {
                     if (!completed.compareAndSet(false, true)) return;
                     AstraComputerCommandResult validated =
                             validateResult(storage, workingDirectory, resolvedCommandName, result);
@@ -100,7 +110,7 @@ public final class AstraComputerShell {
                     AstraComputerCommandResult result = earlyCompletion;
                     level.getServer().execute(() -> completion.accept(result));
                 }
-                return AstraComputerCommandResult.pending(workingDirectory, "script queued");
+                return AstraComputerCommandResult.pending(workingDirectory, "");
             }
             return validateResult(storage, workingDirectory, resolvedCommandName, command.execute(context));
         } catch (IOException | IllegalArgumentException exception) {

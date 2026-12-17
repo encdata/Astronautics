@@ -53,6 +53,7 @@
     "SableStoragePositionMixin"
   ],
   "client": [
+    "AstraComputerMouseHandlerMixin",
     "LevelRendererMixin",
     "PlanetAtmosphereLightmapMixin",
     "SpaceEntityLightMixin",

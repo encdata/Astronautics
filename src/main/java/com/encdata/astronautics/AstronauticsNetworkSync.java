@@ -2,6 +2,7 @@ package com.encdata.astronautics;
 
 import com.encdata.astronautics.client.BreathabilityClientState;
 import com.encdata.astronautics.client.screens.AstraComputerScreen;
+import com.encdata.astronautics.client.screens.AstraComputerControlScreen;
 import com.encdata.astronautics.client.ZeroGGrab;
 import com.encdata.astronautics.client.ZeroGOrientation;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerMenu;
@@ -11,6 +12,9 @@ import com.encdata.astronautics.network.BreathabilitySyncPayload;
 import com.encdata.astronautics.network.AstraComputerApplicationInputPayload;
 import com.encdata.astronautics.network.AstraComputerApplicationPayload;
 import com.encdata.astronautics.network.AstraComputerCommandPayload;
+import com.encdata.astronautics.network.AstraComputerCancelScriptPayload;
+import com.encdata.astronautics.network.AstraComputerScriptInputPayload;
+import com.encdata.astronautics.network.AstraComputerScriptScreenPayload;
 import com.encdata.astronautics.network.AstraComputerOutputPayload;
 import com.encdata.astronautics.network.AstraComputerStateRequestPayload;
 import com.encdata.astronautics.network.GrabPayload;
@@ -114,6 +118,42 @@ public final class AstronauticsNetworkSync {
                     }
                 }));
         registrar.playToServer(
+                AstraComputerCancelScriptPayload.TYPE,
+                AstraComputerCancelScriptPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof AstraComputerMenu menu
+                            && menu.containerId == payload.menuId()) {
+                        menu.cancelScript(player);
+                    }
+                }));
+        registrar.playToServer(
+                AstraComputerScriptInputPayload.TYPE,
+                AstraComputerScriptInputPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof AstraComputerMenu menu
+                            && menu.containerId == payload.menuId()) {
+                        menu.updateScriptInput(player, payload.keys());
+                    }
+                }));
+        registrar.playToClient(
+                AstraComputerScriptScreenPayload.TYPE,
+                AstraComputerScriptScreenPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    var minecraft = net.minecraft.client.Minecraft.getInstance();
+                    if (minecraft.screen instanceof AstraComputerScreen screen
+                            && screen.menuId() == payload.menuId() && payload.hidden()) {
+                        screen.hideScreen();
+                    } else if (minecraft.screen instanceof AstraComputerScreen screen
+                            && screen.menuId() == payload.menuId() && !payload.hidden()) {
+                        screen.showScreen();
+                    } else if (minecraft.screen instanceof AstraComputerControlScreen screen
+                            && screen.terminal().menuId() == payload.menuId() && !payload.hidden()) {
+                        minecraft.setScreen(screen.terminal());
+                    }
+                }));
+        registrar.playToServer(
                 AstraComputerStateRequestPayload.TYPE,
                 AstraComputerStateRequestPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
@@ -137,7 +177,10 @@ public final class AstronauticsNetworkSync {
                 AstraComputerOutputPayload.TYPE,
                 AstraComputerOutputPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (net.minecraft.client.Minecraft.getInstance().screen instanceof AstraComputerScreen screen) {
+                    var minecraft = net.minecraft.client.Minecraft.getInstance();
+                    if (minecraft.screen instanceof AstraComputerScreen screen) {
+                        screen.receive(payload);
+                    } else if (minecraft.screen instanceof AstraComputerControlScreen screen) {
                         screen.receive(payload);
                     }
                 }));

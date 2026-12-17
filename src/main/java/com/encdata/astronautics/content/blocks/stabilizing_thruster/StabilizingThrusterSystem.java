@@ -37,17 +37,25 @@ public final class StabilizingThrusterSystem {
 
         List<StabilizingThrusterBlockEntity> thrusters = new ArrayList<>();
         ShipComputationModuleBlockEntity computer = null;
+        ShipComputationModuleBlockEntity velocityController = null;
         for (var actor : subLevel.getPlot().getBlockEntityActors()) {
             if (actor instanceof StabilizingThrusterBlockEntity thruster && thruster.isActive()) {
                 thrusters.add(thruster);
-            } else if (actor instanceof ShipComputationModuleBlockEntity candidate
-                    && (computer == null || candidate.getBlockPos().asLong() < computer.getBlockPos().asLong())) {
-                computer = candidate;
+            } else if (actor instanceof ShipComputationModuleBlockEntity candidate) {
+                if (computer == null || candidate.getBlockPos().asLong() < computer.getBlockPos().asLong()) {
+                    computer = candidate;
+                }
+                if ((candidate.hasTargetVelocity() || candidate.hasTargetRotationVelocity())
+                        && (velocityController == null
+                        || candidate.moduleId().compareTo(velocityController.moduleId()) < 0)) {
+                    velocityController = candidate;
+                }
             }
         }
         if (thrusters.isEmpty()) return;
         thrusters.sort(Comparator.comparingLong(thruster -> thruster.getBlockPos().asLong()));
 
+        if (velocityController != null) computer = velocityController;
         ShipComputationModuleMode mode = computer == null ? ShipComputationModuleMode.BOTH : computer.mode();
         if (mode == ShipComputationModuleMode.OFF) return;
 
@@ -75,7 +83,13 @@ public final class StabilizingThrusterSystem {
                 .transformInverse(handle.getAngularVelocity(new Vector3d()));
         boolean dampenPosition = mode.dampensPosition();
         boolean dampenRotation = mode.dampensRotation();
-        if (mode == ShipComputationModuleMode.ORBIT) {
+        if (computer != null && computer.hasTargetVelocity()) {
+            Vector3d targetLocalVelocity = computer.targetVelocityWorld()
+                    ? subLevel.logicalPose().orientation().transformInverse(computer.targetVelocity(), new Vector3d())
+                    : computer.targetVelocity();
+            linearVelocity.sub(targetLocalVelocity, linearVelocity);
+            dampenPosition = true;
+        } else if (mode == ShipComputationModuleMode.ORBIT) {
             var level = subLevel.getLevel();
             if (!SpaceConstants.isSpace(level)) return;
             Vector3d worldPosition = subLevel.logicalPose().transformPosition(
@@ -102,6 +116,10 @@ public final class StabilizingThrusterSystem {
                             inwardAcceleration, timeStep), new Vector3d());
             linearVelocity.sub(targetLocalVelocity, linearVelocity);
             dampenPosition = true;
+            dampenRotation = true;
+        }
+        if (computer != null && computer.hasTargetRotationVelocity()) {
+            angularVelocity.sub(computer.targetRotationVelocity(), angularVelocity);
             dampenRotation = true;
         }
         if ((!dampenPosition || linearVelocity.lengthSquared() <= STOP_EPSILON * STOP_EPSILON)

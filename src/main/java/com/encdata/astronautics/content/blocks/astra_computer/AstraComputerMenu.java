@@ -6,8 +6,10 @@ import com.encdata.astronautics.api.astra.AstraComputerApplication;
 import com.encdata.astronautics.api.astra.AstraComputerApplicationContext;
 import com.encdata.astronautics.api.astra.AstraComputerApplicationResult;
 import com.encdata.astronautics.api.astra.AstronauticsAstraApi;
+import com.encdata.astronautics.content.blocks.astra_computer.script.AstraScriptEngine;
 import com.encdata.astronautics.network.AstraComputerApplicationPayload;
 import com.encdata.astronautics.network.AstraComputerOutputPayload;
+import com.encdata.astronautics.network.AstraComputerScriptScreenPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -22,7 +24,9 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public final class AstraComputerMenu extends AbstractContainerMenu {
     private final Level level;
@@ -71,6 +75,10 @@ public final class AstraComputerMenu extends AbstractContainerMenu {
                     if (serverLevel.hasChunkAt(pos) && serverLevel.getBlockEntity(pos) == computer) {
                         computer.setChanged();
                         sendStateToViewers(serverLevel, computer);
+                        if (player.containerMenu == this
+                                && !computer.session().scriptRunning(player.getUUID())) {
+                            sendScriptScreen(player, false);
+                        }
                     }
                 });
         computer.setChanged();
@@ -79,6 +87,40 @@ public final class AstraComputerMenu extends AbstractContainerMenu {
             sendApplicationToViewers(serverLevel, snapshot.applicationId(), snapshot.applicationState(),
                     false, true);
         }
+    }
+
+    public void cancelScript(ServerPlayer player) {
+        if (player.containerMenu != this || !stillValid(player) || !(level instanceof ServerLevel serverLevel)) return;
+        if (!(level.getBlockEntity(pos) instanceof AstraComputerBlockEntity computer)
+                || !computer.session().scriptRunning(player.getUUID())) return;
+        computer.session().cancelScript(player.getUUID());
+        AstraScriptEngine.cancel(computer, player.getUUID());
+        computer.session().appendSystemLine("^C");
+        computer.setChanged();
+        sendStateToViewers(serverLevel, computer);
+        sendScriptScreen(player, false);
+    }
+
+    public void updateScriptInput(ServerPlayer player, List<Integer> keys) {
+        if (player.containerMenu != this || !stillValid(player)
+                || !(level.getBlockEntity(pos) instanceof AstraComputerBlockEntity computer)) return;
+        computer.session().updateScriptInput(player.getUUID(), new HashSet<>(keys), level.getGameTime());
+    }
+
+    public boolean setScriptScreen(ServerPlayer player, BlockPos computerPosition, int computerId, boolean hidden) {
+        if (player.containerMenu != this || !stillValid(player) || !pos.equals(computerPosition)
+                || !(level.getBlockEntity(pos) instanceof AstraComputerBlockEntity computer)
+                || computer.computerId() != computerId || !computer.session().scriptRunning(player.getUUID())) {
+            return false;
+        }
+        if (computer.session().setScriptScreenHidden(player.getUUID(), hidden)) {
+            sendScriptScreen(player, hidden);
+        }
+        return true;
+    }
+
+    private void sendScriptScreen(ServerPlayer player, boolean hidden) {
+        PacketDistributor.sendToPlayer(player, new AstraComputerScriptScreenPayload(containerId, hidden));
     }
 
     public void synchronizeState(ServerPlayer player) {
@@ -145,7 +187,8 @@ public final class AstraComputerMenu extends AbstractContainerMenu {
         AstraComputerSession.Snapshot snapshot = computer.session().snapshot();
         workingDirectory = snapshot.workingDirectory();
         PacketDistributor.sendToPlayer(player, new AstraComputerOutputPayload(
-                containerId, snapshot.workingDirectory(), snapshot.terminalLines(), snapshot.commandHistory()));
+                containerId, snapshot.workingDirectory(), computer.session().scriptRunning(player.getUUID()),
+                snapshot.terminalLines(), snapshot.commandHistory()));
         if (snapshot.applicationId() != null) {
             sendApplication(player, snapshot.applicationId(), snapshot.applicationState(), false, true);
         }

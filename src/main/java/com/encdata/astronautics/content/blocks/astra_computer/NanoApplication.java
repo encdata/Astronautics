@@ -96,15 +96,18 @@ public final class NanoApplication implements AstraComputerApplication {
             }
             case "cursor" -> cursor = Math.clamp(input.getInt(CURSOR), 0, contents.length());
             case "save" -> {
-                String savePath = updated.getString(PATH);
-                if (savePath.isEmpty()) {
-                    savePath = context.storage().normalizePath(input.getString(PATH), "/");
-                    if (context.storage().exists(savePath, "/")
-                            && !context.storage().isRegularFile(savePath, "/")) {
-                        throw new IOException("nano not a regular file " + savePath);
-                    }
-                    updated.putString(PATH, savePath);
+                String requestedPath = input.getString(PATH);
+                String savePath = requestedPath.isBlank()
+                        ? updated.getString(PATH) : context.storage().normalizePath(requestedPath, "/");
+                if (savePath.isEmpty()) throw new IOException("nano expects a file path");
+                if (context.storage().exists(savePath, "/")
+                        && !context.storage().isRegularFile(savePath, "/")) {
+                    throw new IOException("nano not a regular file " + savePath);
                 }
+                contents = input.contains(CONTENTS) ? input.getString(CONTENTS) : contents;
+                if (contents.length() > MAX_CONTENT_LENGTH) throw new IOException("nano file is larger than 1 MiB");
+                updated.putString(PATH, savePath);
+                updated.putString(CONTENTS, contents);
                 context.storage().writeText(savePath, "/", contents, false);
                 updated.putString(STATUS, "saved");
                 delta.putString(CONTENTS, contents);

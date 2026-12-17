@@ -25,8 +25,14 @@ public final class RunScriptCommand implements AstraComputerAsyncCommand {
     @Override
     public void executeAsync(AstraComputerCommandContext context,
                              Consumer<AstraComputerCommandResult> completion) throws IOException {
+        executeAsync(context, ignored -> {}, completion);
+    }
+
+    @Override
+    public void executeAsync(AstraComputerCommandContext context, Consumer<String> output,
+                             Consumer<AstraComputerCommandResult> completion) throws IOException {
         ScriptSource script = readScript(context);
-        AstraScriptEngine.executeAsync(context, script.source(), script.arguments(), completion);
+        AstraScriptEngine.executeAsync(context, script.source(), script.arguments(), output, completion);
     }
 
     private ScriptSource readScript(AstraComputerCommandContext context) throws IOException {

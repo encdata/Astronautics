@@ -10,7 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.ArrayList;
 import java.util.List;
 
-public record AstraComputerOutputPayload(int menuId, String workingDirectory,
+public record AstraComputerOutputPayload(int menuId, String workingDirectory, boolean scriptRunning,
                                          List<String> terminalLines, List<String> commandHistory)
         implements CustomPacketPayload {
     public static final int MAX_LINES = 256;
@@ -31,6 +31,7 @@ public record AstraComputerOutputPayload(int menuId, String workingDirectory,
     private static void encode(FriendlyByteBuf buffer, AstraComputerOutputPayload payload) {
         buffer.writeVarInt(payload.menuId());
         buffer.writeUtf(payload.workingDirectory(), MAX_LINE_LENGTH);
+        buffer.writeBoolean(payload.scriptRunning());
         writeLines(buffer, payload.terminalLines());
         writeLines(buffer, payload.commandHistory());
     }
@@ -38,7 +39,8 @@ public record AstraComputerOutputPayload(int menuId, String workingDirectory,
     private static AstraComputerOutputPayload decode(FriendlyByteBuf buffer) {
         int menuId = buffer.readVarInt();
         String workingDirectory = buffer.readUtf(MAX_LINE_LENGTH);
-        return new AstraComputerOutputPayload(menuId, workingDirectory,
+        boolean scriptRunning = buffer.readBoolean();
+        return new AstraComputerOutputPayload(menuId, workingDirectory, scriptRunning,
                 readLines(buffer, MAX_LINES), readLines(buffer, MAX_COMMANDS));
     }
 

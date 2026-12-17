@@ -56,6 +56,13 @@ repositories {
         filter { includeGroup 'com.github.encdata' }
     }
 
+    exclusiveContent {
+        forRepository {
+            maven { name = 'TheIllusiveC4'; url = 'https://maven.theillusivec4.top/' }
+        }
+        filter { includeGroup 'top.theillusivec4.curios' }
+    }
+
     maven { url = "https://maven.createmod.net" }
     maven { url = "https://maven.ithundxr.dev/snapshots" }
     maven { url = "https://maven.ryanhcode.dev/releases" }

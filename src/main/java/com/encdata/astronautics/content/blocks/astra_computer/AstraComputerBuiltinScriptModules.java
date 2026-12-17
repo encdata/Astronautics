@@ -12,6 +12,8 @@ public final class AstraComputerBuiltinScriptModules {
 
     static {
         MODULES.register("os", OsScriptModule::new);
+        MODULES.register("input", InputScriptModule::new);
+        MODULES.register("shipmodule", ShipModuleScriptModule::new);
     }
 
     private AstraComputerBuiltinScriptModules() {}

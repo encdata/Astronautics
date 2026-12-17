@@ -8,6 +8,7 @@ import com.encdata.astronautics.client.AstronauticsClientConfig;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBuiltinApplications;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBuiltinScriptModules;
+import com.encdata.astronautics.content.blocks.astra_computer.script.AstraScriptEngine;
 import com.encdata.astronautics.content.blocks.astra_computer.command.AstraComputerBuiltinCommands;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
 import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableAccess;
@@ -126,6 +127,7 @@ public final class Astronautics {
     }
 
     private void onServerStopping(ServerStoppingEvent event) {
+        AstraScriptEngine.clearWaits(event.getServer());
         AstronauticsDimensionTransfer.beginShutdown();
         SpaceShipActivation.beginShutdown();
         SpaceGridLevelFactory.flushPending(event.getServer());
@@ -155,6 +157,7 @@ public final class Astronautics {
 
     private void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
+        AstraScriptEngine.tick(server);
         CrewPushes.expire(server.getTickCount());
         ServerLevel spaceLevel = server.getLevel(SpaceConstants.SPACE_LEVEL);
         if (spaceLevel != null) {

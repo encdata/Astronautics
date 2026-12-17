@@ -1,10 +1,14 @@
 package com.encdata.astronautics.content.blocks.astra_computer;
 
+import java.io.IOException;
+import java.util.UUID;
+
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.api.astra.AstronauticsAstraApi;
 import com.encdata.astronautics.api.astra.AstraComputerStorageService;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.encdata.astronautics.registry.AstronauticsDataComponents;
+import com.encdata.astronautics.content.blocks.astra_computer.script.AstraScriptEngine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
@@ -13,11 +17,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-import java.io.IOException;
-
 public final class AstraComputerBlockEntity extends BlockEntity {
     private static final String COMPUTER_ID_TAG = "ComputerId";
     private int computerId;
+    private UUID shipModuleId;
     private boolean booted;
     private String bootError;
     private AstraComputerStorageService storage;
@@ -29,6 +32,16 @@ public final class AstraComputerBlockEntity extends BlockEntity {
 
     public int computerId() {
         return computerId;
+    }
+
+    public UUID shipModuleId() {
+        return shipModuleId;
+    }
+
+    public void attachShipModule(UUID moduleId) {
+        if (moduleId.equals(shipModuleId)) return;
+        shipModuleId = moduleId;
+        setChanged();
     }
 
     AstraComputerSession session() {
@@ -56,7 +69,8 @@ public final class AstraComputerBlockEntity extends BlockEntity {
 
     @Override
     public void onChunkUnloaded() {
-        session.cancelScript();
+        session.cancelScripts();
+        AstraScriptEngine.cancel(this);
         booted = false;
         storage = null;
         super.onChunkUnloaded();
@@ -64,7 +78,8 @@ public final class AstraComputerBlockEntity extends BlockEntity {
 
     @Override
     public void setRemoved() {
-        session.cancelScript();
+        session.cancelScripts();
+        AstraScriptEngine.cancel(this);
         booted = false;
         storage = null;
         super.setRemoved();
@@ -107,6 +122,7 @@ public final class AstraComputerBlockEntity extends BlockEntity {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         if (computerId > 0) tag.putInt(COMPUTER_ID_TAG, computerId);
+        if (shipModuleId != null) tag.putUUID("ShipModuleId", shipModuleId);
         if (level instanceof ServerLevel serverLevel && computerId > 0) {
             try {
                 new AstraComputerStorageService(serverLevel, computerId).writeTerminalData(session.save());
@@ -120,6 +136,7 @@ public final class AstraComputerBlockEntity extends BlockEntity {
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         computerId = Math.max(0, tag.getInt(COMPUTER_ID_TAG));
+        shipModuleId = tag.hasUUID("ShipModuleId") ? tag.getUUID("ShipModuleId") : null;
         session.load(tag);
     }
 
