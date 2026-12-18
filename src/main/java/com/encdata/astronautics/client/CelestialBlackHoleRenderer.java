@@ -32,7 +32,7 @@ public final class CelestialBlackHoleRenderer implements StellarObjectRenderer {
         float horizon = (float) (context.star().radius() * context.renderScale());
         float inner = (float) (horizon * data.diskInner());
         float outer = (float) (horizon * data.diskOuter());
-        if (distance < 1.0e-5 || CelestialBodyRenderer.projectedRadiusPixels(outer, distance) < 0.3f) return;
+        if (CelestialBodyRenderer.projectedRadiusPixels(outer, distance) < 0.3f) return;
 
         RenderType renderType = VeilRenderType.get(TYPE);
         if (renderType == null) return;
