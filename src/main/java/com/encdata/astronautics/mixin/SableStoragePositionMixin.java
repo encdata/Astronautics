@@ -1,5 +1,6 @@
 package com.encdata.astronautics.mixin;
 
+import com.encdata.astronautics.space.SableSpaceCommandPositions;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpacePosition;
 import dev.ryanhcode.sable.command.SableStorageCommands;
