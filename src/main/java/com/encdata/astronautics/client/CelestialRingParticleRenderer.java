@@ -214,6 +214,10 @@ final class CelestialRingParticleRenderer {
     }
 
     private static boolean dispatchCull(GpuPatch patch, ParticlePatch particlePatch) {
+        float density = 1.0f / (particlePatch.lodScale() * particlePatch.lodScale());
+        if (Float.floatToIntBits(patch.culledDensity) == Float.floatToIntBits(density)) {
+            return true;
+        }
         ShaderProgram shader = VeilRenderSystem.setShader(CULL_SHADER);
         if (shader == null || !shader.isCompute()) {
             return false;
@@ -231,12 +235,12 @@ final class CelestialRingParticleRenderer {
         GL43C.glBindBufferBase(37074, 0, patch.instanceBuffer);
         GL43C.glBindBufferBase(37074, 1, patch.visibleBuffer);
         GL43C.glBindBufferBase(37074, 2, patch.commandBuffer);
-        CelestialShaderUniforms.setFloat(
-                shader, "RingDensity", 1.0f / (particlePatch.lodScale() * particlePatch.lodScale()));
+        CelestialShaderUniforms.setFloat(shader, "RingDensity", density);
         shader.bind();
         GL43C.glDispatchCompute(
                 (patch.instanceCount + COMPUTE_GROUP_SIZE - 1) / COMPUTE_GROUP_SIZE, 1, 1);
         GL42C.glMemoryBarrier(8257);
+        patch.culledDensity = density;
         GL43C.glBindBufferBase(37074, 0, previousStorage0);
         GL43C.glBindBufferBase(37074, 1, previousStorage1);
         GL43C.glBindBufferBase(37074, 2, previousStorage2);
@@ -365,6 +369,7 @@ final class CelestialRingParticleRenderer {
         patch.centerTileX = centerTileX;
         patch.centerTileZ = centerTileZ;
         patch.instanceCount = instanceCount;
+        patch.culledDensity = Float.NaN;
     }
 
     private static MeshData createCubeMesh() {
@@ -610,6 +615,7 @@ final class CelestialRingParticleRenderer {
         private int centerTileX = Integer.MIN_VALUE;
         private int centerTileZ = Integer.MIN_VALUE;
         private int instanceCount;
+        private float culledDensity = Float.NaN;
 
         private GpuPatch(
                 VertexArray vertexArray, int instanceBuffer, int visibleBuffer, int commandBuffer) {
