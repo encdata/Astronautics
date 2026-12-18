@@ -9,6 +9,8 @@ vec4 celestialSharpen(sampler2D source, vec2 uv) {
     vec2 dx = dFdx(uv);
     vec2 dy = dFdy(uv);
     vec4 center = textureGrad(source, uv, dx, dy);
+    float footprint = max(length(dx), length(dy));
+    if (footprint >= 0.20) return center;
     vec3 left = textureGrad(source, uv - dx, dx, dy).rgb;
     vec3 right = textureGrad(source, uv + dx, dx, dy).rgb;
     vec3 up = textureGrad(source, uv - dy, dx, dy).rgb;
@@ -24,7 +26,6 @@ vec4 celestialSharpen(sampler2D source, vec2 uv) {
     float maximumLuma = max(centerLuma, max(max(neighborLuminance.x, neighborLuminance.y),
             max(neighborLuminance.z, neighborLuminance.w)));
     float contrast = maximumLuma - minimumLuma;
-    float footprint = max(length(dx), length(dy));
     float strength = 0.35 * (1.0 - smoothstep(0.08, 0.35, contrast))
             * (1.0 - smoothstep(0.025, 0.20, footprint));
     return vec4(clamp(center.rgb + (center.rgb - average) * strength, 0.0, 1.0), center.a);
@@ -66,7 +67,7 @@ float celestialFbm(vec3 point, float footprint, int octaves, float gain) {
     float total = 0.0;
     for (int i = 0; i < octaves; i++) {
         float fade = 1.0 - smoothstep(0.2, 0.6, footprint);
-        sum += celestialValueNoise(point) * amplitude * fade;
+        if (fade > 0.0) sum += celestialValueNoise(point) * amplitude * fade;
         total += amplitude;
         point = point * 2.03 + vec3(17.1, 9.7, 3.3);
         footprint *= 2.03;
@@ -81,8 +82,10 @@ float celestialRidges(vec3 point, float footprint, int octaves, float gain) {
     float total = 0.0;
     for (int i = 0; i < octaves; i++) {
         float fade = 1.0 - smoothstep(0.2, 0.6, footprint);
-        float ridge = 1.0 - abs(celestialValueNoise(point));
-        sum += (ridge * ridge - 0.45) * amplitude * fade;
+        if (fade > 0.0) {
+            float ridge = 1.0 - abs(celestialValueNoise(point));
+            sum += (ridge * ridge - 0.45) * amplitude * fade;
+        }
         total += amplitude;
         point = point * 2.07 + vec3(5.3, 21.7, 11.9);
         footprint *= 2.07;
