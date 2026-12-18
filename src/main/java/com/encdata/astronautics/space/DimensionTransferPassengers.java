@@ -47,9 +47,12 @@ final class DimensionTransferPassengers {
                 new Vec3(localPosition.x, localPosition.y, localPosition.z));
         Entity vehicle = player.getVehicle();
         BlockPos seatOffset = DimensionTransferSeats.createSeatPlotOffset(source, player, vehicle, subLevel);
-        return new Snapshot(player, subLevel.getUniqueId(), localPosition, plotOffset, vehicle, seatOffset);
+        BlockPos astronauticsSeatOffset =
+                DimensionTransferSeats.astronauticsSeatPlotOffset(source, vehicle, subLevel);
+        return new Snapshot(player, subLevel.getUniqueId(), localPosition, plotOffset,
+                vehicle, seatOffset, astronauticsSeatOffset);
     }
 
     record Snapshot(ServerPlayer player, UUID subLevelId, Vector3d localPosition, Vector3d plotOffset,
-                    Entity vehicle, BlockPos createSeatPlotOffset) {}
+                    Entity vehicle, BlockPos createSeatPlotOffset, BlockPos astronauticsSeatPlotOffset) {}
 }

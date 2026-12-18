@@ -2,6 +2,7 @@ package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
+import com.encdata.astronautics.content.entities.AstronauticsSeatEntity;
 import dev.egg.dimensionalsable.SubLevelWarper;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
@@ -239,6 +240,7 @@ public final class AstronauticsDimensionTransfer {
             }
         }
 
+        DimensionTransferSeats.seatStandingPassengers(source, group, trigger, containing);
         List<DimensionTransferPassengers.Snapshot> passengers =
                 DimensionTransferPassengers.snapshot(source, group, trigger, containing);
         Map<UUID, EntityTransferSnapshot> entitySnapshots = new LinkedHashMap<>();
@@ -350,7 +352,7 @@ public final class AstronauticsDimensionTransfer {
                     Vector3d passengerTarget = destinationShip.logicalPose().transformPosition(
                             DimensionTransferGeometry.destinationPlotPosition(destinationShip, passenger.plotOffset()),
                             new Vector3d());
-                    if (!DimensionTransferSeats.isCreateSeat(passenger.vehicle())) {
+                    if (!DimensionTransferSeats.isSeat(passenger.vehicle())) {
                         rotateView(movedPlayer, rotation);
                     }
                     ServerPlayer newPlayer = changePlayerDimension(movedPlayer, destination,
@@ -361,7 +363,7 @@ public final class AstronauticsDimensionTransfer {
                                 + passenger.player().getUUID());
                     }
                     movedPlayer = newPlayer;
-                } else {
+                } else if (!DimensionTransferSeats.isSeat(passenger.vehicle())) {
                     rotateView(movedPlayer, rotation);
                 }
 
@@ -395,6 +397,17 @@ public final class AstronauticsDimensionTransfer {
                                     destinationShip, passenger.createSeatPlotOffset());
                     DimensionTransferSeats.sitOnCreateSeatBlock(destination, destinationShip,
                             seatPosition, movedPlayer, reservedSeats);
+                }
+
+                if (passenger.vehicle() instanceof AstronauticsSeatEntity
+                        && passenger.astronauticsSeatPlotOffset() != null) {
+                    BlockPos seatPosition = DimensionTransferGeometry.destinationSeatPosition(
+                            destinationShip, passenger.astronauticsSeatPlotOffset());
+                    if (!DimensionTransferSeats.restoreAstronauticsSeat(
+                            destination, destinationShip, seatPosition, movedPlayer)) {
+                        Astronautics.LOGGER.warn("could not reseat {} on transferred ship at {}",
+                                movedPlayer.getGameProfile().getName(), seatPosition);
+                    }
                 }
 
                 SpaceGrids.syncPlayerPosition(movedPlayer);
