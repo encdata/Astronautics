@@ -52,6 +52,7 @@ public final class AstronauticsClientModEvents {
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.STABILIZING_THRUSTER.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.OXYGEN_DISTRIBUTOR.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.OXYGEN_COMPRESSOR.get(), RenderType.cutout());
+            ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.CO2_SCRUBBER.get(), RenderType.cutout());
             PonderIndex.addPlugin(new AstronauticsPonderPlugin());
         });
     }
