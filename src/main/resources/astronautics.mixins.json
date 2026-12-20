@@ -20,6 +20,8 @@
     "SableLevelAcceleratorAccessor",
     "SpaceSubLevelTrackingMixin",
     "SubLevelHoldingChunkMapAccessor",
+    "SableOccupancyMixin",
+    "DimensionalSableMixin",
     "SpaceVirtualServerChunkMixin",
     "SpaceGridMinecraftServerMixin",
     "PlayerListGridLevelsMixin",

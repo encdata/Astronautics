@@ -196,7 +196,7 @@ public final class SpaceChunkLoading {
 
         if (container != null && !windows.isEmpty()) {
             for (SubLevel subLevel : container.getAllSubLevels()) {
-                if (subLevel.isRemoved()) continue;
+                if (subLevel.isRemoved() || AsteroidFields.isRock(subLevel)) continue;
 
                 BoundingBox3dc bounds = subLevel.boundingBox();
                 Vector3dc velocity = subLevel instanceof ServerSubLevel serverSubLevel ? serverSubLevel.latestLinearVelocity : null;

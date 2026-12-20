@@ -13,6 +13,7 @@ public final class AstronauticsServerRegistrations {
     public static void registerReloadListeners(AddReloadListenerEvent event) {
         event.addListener(new SpaceDataLoader(event.getRegistryAccess()));
         event.addListener(ThrusterFuelDataLoader.INSTANCE);
+        event.addListener(com.encdata.astronautics.space.AsteroidFields.INSTANCE);
     }
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {

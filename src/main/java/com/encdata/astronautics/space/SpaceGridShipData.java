@@ -34,18 +34,19 @@ public final class SpaceGridShipData extends SavedData {
     }
 
     public void put(UUID shipId, SpaceGridShipState state) {
-        if (state.equals(ships.put(shipId, state))) return;
+        if (state.equals(ships.put(shipId, state)) || AsteroidFields.isRock(shipId)) return;
         setDirty();
     }
 
     public void remove(UUID shipId) {
-        if (ships.remove(shipId) != null) setDirty();
+        if (ships.remove(shipId) != null && !AsteroidFields.isRock(shipId)) setDirty();
     }
 
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
         for (Map.Entry<UUID, SpaceGridShipState> entry : ships.entrySet()) {
+            if (AsteroidFields.isRock(entry.getKey())) continue;
             SpaceGridShipState state = entry.getValue();
             CompoundTag ship = new CompoundTag();
             ship.put("id", NbtUtils.createUUID(entry.getKey()));

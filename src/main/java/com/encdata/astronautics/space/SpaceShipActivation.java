@@ -39,8 +39,9 @@ public final class SpaceShipActivation {
     private static final int SPATIAL_INDEX_INTERVAL = 20;
     private static final int SPATIAL_CELL_BLOCKS = 1024;
     private static final int SPATIAL_QUERY_RADIUS = (int) Math.ceil(ACTIVE_RANGE / SPATIAL_CELL_BLOCKS);
+    public static final String STORAGE_SCAN_THREAD = "astro-ship-storage-index";
     private static final ExecutorService STORAGE_SCAN_EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "Astronautics-ship-storage-index");
+        Thread thread = new Thread(runnable, STORAGE_SCAN_THREAD);
         thread.setDaemon(true);
         return thread;
     });
@@ -350,7 +351,7 @@ public final class SpaceShipActivation {
     private static Map<Long, List<ServerSubLevel>> indexLoadedSubLevels(ServerSubLevelContainer container) {
         Map<Long, List<ServerSubLevel>> index = new HashMap<>();
         for (ServerSubLevel subLevel : container.getAllSubLevels()) {
-            if (subLevel.isRemoved()) continue;
+            if (subLevel.isRemoved() || AsteroidFields.isRock(subLevel)) continue;
             Vector3d position = subLevel.logicalPose().position();
             index.computeIfAbsent(ChunkPos.asLong(cell(position.x), cell(position.z)), ignored -> new ArrayList<>())
                     .add(subLevel);

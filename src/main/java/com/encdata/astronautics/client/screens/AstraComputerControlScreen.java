@@ -3,6 +3,7 @@ package com.encdata.astronautics.client.screens;
 import com.encdata.astronautics.network.AstraComputerCancelScriptPayload;
 import com.encdata.astronautics.network.AstraComputerOutputPayload;
 import com.encdata.astronautics.network.AstraComputerScriptInputPayload;
+import com.encdata.astronautics.network.AstraComputerScriptScreenPayload;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -83,6 +84,20 @@ public final class AstraComputerControlScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    public static void applyScriptScreen(AstraComputerScriptScreenPayload payload) {
+        var minecraft = net.minecraft.client.Minecraft.getInstance();
+        if (minecraft.screen instanceof AstraComputerScreen screen
+                && screen.menuId() == payload.menuId() && payload.hidden()) {
+            screen.hideScreen();
+        } else if (minecraft.screen instanceof AstraComputerScreen screen
+                && screen.menuId() == payload.menuId() && !payload.hidden()) {
+            screen.showScreen();
+        } else if (minecraft.screen instanceof AstraComputerControlScreen screen
+                && screen.terminal().menuId() == payload.menuId() && !payload.hidden()) {
+            minecraft.setScreen(screen.terminal());
+        }
     }
 
     public AstraComputerScreen terminal() {

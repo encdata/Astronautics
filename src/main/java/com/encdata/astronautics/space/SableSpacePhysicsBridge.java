@@ -51,6 +51,10 @@ public final class SableSpacePhysicsBridge {
         }
 
         for (ServerSubLevel subLevel : container.getAllSubLevels()) {
+            if (space && AsteroidFields.isRock(subLevel)) {
+                AsteroidManager.physicsTick(subLevel, physics, timeStep, celestialTimeDays);
+                continue;
+            }
             var handle = physics.getPhysicsHandle(subLevel);
             boolean valid = handle.isValid();
             if (valid) AstronauticsShipApi.physicsTick(subLevel, handle, timeStep);

@@ -42,6 +42,9 @@ public final class AstronauticsClientModEvents {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         CelestialRenderEvents.registerVeilHooks();
+        com.encdata.astronautics.api.client.AstronauticsClientApi.registerCelestialBodyRenderer(
+                com.encdata.astronautics.space.CometManager.TYPE_ID,
+                new com.encdata.astronautics.client.AsteroidClient.CometRenderer());
         PlayerTiltCompat.registerIfPresent();
         event.enqueueWork(() -> {
             AstronauticsClientApi.registerStellarObjectRenderer(

@@ -1,6 +1,10 @@
 package com.encdata.astronautics.mixin;
 
+import com.encdata.astronautics.space.AsteroidManager;
 import com.encdata.astronautics.space.SpaceConstants;
+import dev.ryanhcode.sable.companion.math.Pose3d;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.spongepowered.asm.mixin.Mixin;
@@ -33,5 +37,10 @@ public abstract class SableSubLevelRemovalMixin {
         ServerSubLevel subLevel = (ServerSubLevel) (Object) this;
         return SpaceConstants.isSpace(subLevel.getLevel())
                 ? Double.POSITIVE_INFINITY : config.getAsDouble();
+    }
+
+    @Inject(method = "setSplitFrom", at = @At("TAIL"))
+    private void astronautics$markAsteroidFragment(ServerSubLevel containing, Pose3d pose, CallbackInfo ci) {
+        AsteroidManager.onSplit((ServerSubLevel) (Object) this, containing);
     }
 }

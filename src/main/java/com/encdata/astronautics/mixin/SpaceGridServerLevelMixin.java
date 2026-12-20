@@ -208,4 +208,14 @@ public abstract class SpaceGridServerLevelMixin {
     private boolean astronautics$mainSpace() {
         return SpaceGrids.isMainSpace((ServerLevel) (Object) this);
     }
+
+    @Inject(method = "onBlockStateChange", at = @At("HEAD"))
+    private void astronautics$recordAsteroidChange(net.minecraft.core.BlockPos pos,
+                                                   net.minecraft.world.level.block.state.BlockState previous,
+                                                   net.minecraft.world.level.block.state.BlockState state,
+                                                   org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (previous != state) {
+            com.encdata.astronautics.space.AsteroidManager.onBlockChange((ServerLevel) (Object) this, pos, state);
+        }
+    }
 }

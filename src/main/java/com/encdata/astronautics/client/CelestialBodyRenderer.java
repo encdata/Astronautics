@@ -115,7 +115,7 @@ final class CelestialBodyRenderer {
                                 observer, skyOrientation, cameraForward, timeSeconds, starScale, suns, timeDays);
                     }));
                 }
-                forEachCelestialBody(star.bodies(), body -> {
+                java.util.function.Consumer<CelestialBodyData> drawBody = body -> {
                     if (isObserverBody(body)) return;
                     SpaceVec3 position = positions.get(body.id());
                     if (position == null) return;
@@ -127,7 +127,9 @@ final class CelestialBodyRenderer {
                                 CelestialBodyRenderContext.RenderView.SKY));
                         flushCelestialBuffers(bufferSource);
                     }));
-                });
+                };
+                forEachCelestialBody(star.bodies(), drawBody);
+                com.encdata.astronautics.space.CometManager.visitorsOf(star.id()).forEach(drawBody);
             }
         }
         draws.sort(Comparator.comparingDouble(SortedDraw::distance).reversed());

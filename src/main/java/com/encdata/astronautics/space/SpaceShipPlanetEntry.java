@@ -36,7 +36,8 @@ public final class SpaceShipPlanetEntry {
 
         Set<UUID> attempted = null;
         for (ServerSubLevel ship : ships) {
-            if (ship.isRemoved() || (attempted != null && attempted.contains(ship.getUniqueId()))) continue;
+            if (ship.isRemoved() || AsteroidFields.isRock(ship)
+                    || (attempted != null && attempted.contains(ship.getUniqueId()))) continue;
             var bounds = ship.getPlot().getBoundingBox();
             double x = bounds.maxX() - bounds.minX();
             double y = bounds.maxY() - bounds.minY();

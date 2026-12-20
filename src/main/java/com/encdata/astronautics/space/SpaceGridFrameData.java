@@ -217,6 +217,7 @@ public final class SpaceGridFrameData extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
         for (Frame frame : framesById.values()) {
+            if (frame.ships().stream().allMatch(AsteroidFields::isRock)) continue;
             CompoundTag entry = new CompoundTag();
             entry.put("id", NbtUtils.createUUID(frame.id()));
             entry.putInt("cell_x", frame.cell().x());
@@ -227,7 +228,9 @@ public final class SpaceGridFrameData extends SavedData {
                     NbtOps.INSTANCE, frame.projectionGrid()).getOrThrow());
             entry.putBoolean("constrained", frame.constrained());
             ListTag ships = new ListTag();
-            for (UUID shipId : frame.ships()) ships.add(NbtUtils.createUUID(shipId));
+            for (UUID shipId : frame.ships()) {
+                if (!AsteroidFields.isRock(shipId)) ships.add(NbtUtils.createUUID(shipId));
+            }
             entry.put("ships", ships);
             list.add(entry);
         }

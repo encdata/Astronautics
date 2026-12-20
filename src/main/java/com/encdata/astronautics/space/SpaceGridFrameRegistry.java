@@ -2,10 +2,12 @@ package com.encdata.astronautics.space;
 
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.server.level.ServerLevel;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,14 +26,28 @@ final class SpaceGridFrameRegistry {
         this.spaceLevel = spaceLevel;
     }
 
+    private Map<UUID, ServerSubLevel> cachedShips = Map.of();
+    private long cachedTick = Long.MIN_VALUE;
+    private int cachedCount = -1;
+
     Map<UUID, ServerSubLevel> loadedShips() {
         SubLevelContainer container = SubLevelContainer.getContainer(spaceLevel);
         if (container == null) return Map.of();
+        List<? extends SubLevel> all = container.getAllSubLevels();
+        long tick = spaceLevel.getGameTime();
+        if (tick == cachedTick && all.size() == cachedCount) return cachedShips;
         Map<UUID, ServerSubLevel> ships = new HashMap<>();
-        for (Object object : container.getAllSubLevels()) {
+        for (Object object : all) {
             if (object instanceof ServerSubLevel ship) ships.put(ship.getUniqueId(), ship);
         }
-        return ships;
+        cachedShips = Collections.unmodifiableMap(ships);
+        cachedTick = tick;
+        cachedCount = all.size();
+        return cachedShips;
+    }
+
+    void invalidateShips() {
+        cachedTick = Long.MIN_VALUE;
     }
 
     Optional<FrameLocation> existingFrame(UUID shipId, SpaceGridAddress frameOwner) {

@@ -1,0 +1,54 @@
+{
+  "id": "astronautics:halcyon",
+  "name": "Halcyon",
+  "type": "comet",
+  "orbit": {
+    "distance": 750000.0,
+    "period": 871600.0,
+    "initial_angle": 75.0,
+    "eccentricity": 0.6,
+    "inclination": 9.0,
+    "ascending_node": 40.0,
+    "argument_of_periapsis": 210.0
+  },
+  "radius": 50.0,
+  "mass": 0.0,
+  "environment": {
+    "oxygen": false,
+    "gravity": 0.0,
+    "temperature": -200.0,
+    "pressure": 0.0,
+    "air_drag": 1.0
+  },
+  "type_data": {
+    "nucleus_radius": 50.0,
+    "active_distance": 720000.0,
+    "tail_length": 30000.0,
+    "coma_radius": 1100.0,
+    "seed": 7310021,
+    "composition": {
+      "name": "cometary",
+      "surface": "minecraft:packed_ice",
+      "body": [
+        {
+          "block": "minecraft:packed_ice",
+          "weight": 5
+        },
+        {
+          "block": "minecraft:snow_block",
+          "weight": 3
+        },
+        {
+          "block": "minecraft:blue_ice",
+          "weight": 1
+        },
+        {
+          "block": "minecraft:deepslate",
+          "weight": 1
+        }
+      ],
+      "core": "minecraft:deepslate",
+      "core_fraction": 0.3
+    }
+  }
+}

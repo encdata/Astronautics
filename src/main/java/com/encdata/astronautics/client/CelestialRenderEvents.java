@@ -105,6 +105,7 @@ public final class CelestialRenderEvents {
         }
         if (stage == VeilRenderLevelStageEvent.Stage.AFTER_SKY) {
             SpaceClientEvents.updateSpaceShaderLights(level);
+            AsteroidClient.CometRenderer.beginFrame();
         }
         if (stage == VeilRenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             return;
@@ -124,6 +125,9 @@ public final class CelestialRenderEvents {
         renderCelestialBodiesWithFarProjection(camera, entity, frustumMatrix, projectionMatrix,
                 stage == VeilRenderLevelStageEvent.Stage.AFTER_LEVEL, localAtmosphere,
                 celestialTimeSeconds, partialTick);
+        if (stage == VeilRenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            AsteroidClient.CometRenderer.renderVolumes(frustumMatrix, projectionMatrix);
+        }
     }
 
     private static void renderCelestialBodiesWithFarProjection(Camera camera, Entity observer,

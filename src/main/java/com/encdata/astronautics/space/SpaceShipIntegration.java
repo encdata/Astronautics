@@ -47,7 +47,7 @@ public final class SpaceShipIntegration {
         double nearestDistanceSquared = maxDistanceSquared;
         for (var candidate : container.getAllSubLevels()) {
             if (!(candidate instanceof ServerSubLevel subLevel)) continue;
-            if (subLevel.isRemoved()) continue;
+            if (subLevel.isRemoved() || AsteroidFields.isRock(subLevel)) continue;
             var bounds = subLevel.boundingBox();
             double dx = Math.max(Math.max(bounds.minX() - position.x, 0.0), position.x - bounds.maxX());
             double dy = Math.max(Math.max(bounds.minY() - position.y, 0.0), position.y - bounds.maxY());
@@ -161,7 +161,7 @@ public final class SpaceShipIntegration {
     }
 
     private static boolean isLiveShip(ServerSubLevel subLevel, Level level) {
-        if (subLevel.isRemoved() || subLevel.getLevel() != level) return false;
+        if (subLevel.isRemoved() || subLevel.getLevel() != level || AsteroidFields.isRock(subLevel)) return false;
         var container = SubLevelContainer.getContainer(level);
         return container != null && container.getSubLevel(subLevel.getUniqueId()) == subLevel;
     }

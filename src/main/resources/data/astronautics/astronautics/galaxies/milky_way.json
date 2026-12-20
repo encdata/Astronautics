@@ -35,7 +35,9 @@
         "astronautics:jupiter",
         "astronautics:saturn",
         "astronautics:uranus",
-        "astronautics:neptune"
+        "astronautics:neptune",
+        "astronautics:halcyon",
+        "astronautics:ember"
       ]
     }
   ]

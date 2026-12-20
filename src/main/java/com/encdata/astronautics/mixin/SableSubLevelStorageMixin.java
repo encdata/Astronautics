@@ -1,5 +1,6 @@
 package com.encdata.astronautics.mixin;
 
+import com.encdata.astronautics.space.SpaceShipActivation;
 import com.encdata.astronautics.space.SpaceShipStorageIo;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -82,6 +83,10 @@ public abstract class SableSubLevelStorageMixin {
 
     @WrapMethod(method = "close")
     private void astronautics$close(Operation<Void> original) throws IOException {
+        if (Thread.currentThread().getName().equals(SpaceShipActivation.STORAGE_SCAN_THREAD)) {
+            original.call();
+            return;
+        }
         SpaceShipStorageIo.lockWrite();
         try {
             original.call();

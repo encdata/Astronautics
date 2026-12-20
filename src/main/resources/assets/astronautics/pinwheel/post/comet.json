@@ -1,0 +1,55 @@
+{
+  "stages": [
+    {
+      "type": "veil:blit",
+      "shader": "astronautics:comet_volume",
+      "out": "comet_buffer",
+      "clear": true
+    },
+    {
+      "type": "veil:blit",
+      "shader": "astronautics:comet_temporal",
+      "in": "comet_buffer",
+      "out": "comet_accum",
+      "clear": true
+    },
+    {
+      "type": "veil:copy",
+      "in": "comet_accum",
+      "out": "comet_history"
+    },
+    {
+      "type": "veil:blit",
+      "shader": "astronautics:comet_composite",
+      "in": "comet_accum"
+    }
+  ],
+  "framebuffers": {
+    "comet_buffer": {
+      "width": "q.screen_width * 0.25",
+      "height": "q.screen_height * 0.25",
+      "depth": false,
+      "filter": { "blur": true },
+      "format": "RGBA16F"
+    },
+    "comet_accum": {
+      "width": "q.screen_width * 0.25",
+      "height": "q.screen_height * 0.25",
+      "depth": false,
+      "filter": { "blur": true },
+      "format": "RGBA16F"
+    },
+    "comet_history": {
+      "width": "q.screen_width * 0.25",
+      "height": "q.screen_height * 0.25",
+      "depth": false,
+      "filter": { "blur": true },
+      "format": "RGBA16F"
+    }
+  },
+  "textures": {
+    "SceneSampler": { "type": "framebuffer", "name": "minecraft:main" },
+    "SceneDepthSampler": { "type": "framebuffer", "name": "minecraft:main:depth" },
+    "HistorySampler": { "type": "framebuffer", "name": "comet_history" }
+  }
+}

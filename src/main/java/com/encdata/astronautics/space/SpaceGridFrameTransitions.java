@@ -68,8 +68,9 @@ final class SpaceGridFrameTransitions {
         for (FrameLocation location : frames.activeFrames(ships.keySet())) {
             FrameLocation current = location;
             while (current != null && !current.frame().constrained() && current.frame().ships().size() > 1) {
-                Map<UUID, SpacePosition> positions = framePositions(current, ships);
-                if (positions == null || spread(positions.values()) <= FRAME_SPLIT_SPREAD) break;
+                Map<UUID, SpacePosition> positions = shipPositions(framePositions(current, ships));
+                if (positions == null || positions.size() < 2
+                        || spread(positions.values()) <= FRAME_SPLIT_SPREAD) break;
 
                 UUID farthest = null;
                 double farthestDistance = -1.0;
@@ -149,9 +150,10 @@ final class SpaceGridFrameTransitions {
     private boolean closeEnoughToMerge(FrameLocation first, FrameLocation second, Map<UUID, ServerSubLevel> ships) {
         if (axisDistance(first.frame().origin(), second.frame().origin())
                 > FRAME_MERGE_SPREAD + SpacePhysicsFrameGrid.SPACING) return false;
-        Map<UUID, SpacePosition> firstPositions = framePositions(first, ships);
-        Map<UUID, SpacePosition> secondPositions = framePositions(second, ships);
-        if (firstPositions == null || secondPositions == null) return false;
+        Map<UUID, SpacePosition> firstPositions = shipPositions(framePositions(first, ships));
+        Map<UUID, SpacePosition> secondPositions = shipPositions(framePositions(second, ships));
+        if (firstPositions == null || secondPositions == null
+                || firstPositions.isEmpty() || secondPositions.isEmpty()) return false;
         List<SpacePosition> positions = new ArrayList<>(firstPositions.values());
         positions.addAll(secondPositions.values());
         return spread(positions) <= FRAME_MERGE_SPREAD;
@@ -167,6 +169,13 @@ final class SpaceGridFrameTransitions {
             positions.put(shipId, SpaceGridFrameCoordinates.toLogicalPosition(location.frame(), physical));
         }
         return positions;
+    }
+
+    private static Map<UUID, SpacePosition> shipPositions(Map<UUID, SpacePosition> positions) {
+        if (positions == null) return null;
+        Map<UUID, SpacePosition> ships = new HashMap<>(positions);
+        ships.keySet().removeIf(AsteroidFields::isRock);
+        return ships;
     }
 
     private static double spread(Iterable<SpacePosition> positions) {

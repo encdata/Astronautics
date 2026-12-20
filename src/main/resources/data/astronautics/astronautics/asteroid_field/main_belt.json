@@ -1,0 +1,27 @@
+{
+  "center": "astronautics:sun",
+  "inner_radius": 572000,
+  "outer_radius": 628000,
+  "thickness": 2500,
+  "cell_size": 512,
+  "density": 3.0,
+  "clumping": 0.6,
+  "min_radius": 3,
+  "max_radius": 22,
+  "size_power": 1.9,
+  "giant_chance": 0.02,
+  "giant_max_radius": 36,
+  "color": 8023148,
+  "compositions": [
+    {
+      "name": "deepslate",
+      "surface": "minecraft:deepslate",
+      "body": [
+        {
+          "block": "minecraft:deepslate",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

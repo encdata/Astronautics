@@ -57,6 +57,9 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
     private static final double GRID_IMAGE_RANGE = 4096.0;
     private static final double ANCHOR_RANGE = 1.0e12;
     private static final ThreadLocal<Map<UUID, SpacePosition>> TRANSFER_POSITIONS = new ThreadLocal<>();
+    private static final ThreadLocal<Placement> PLACEMENT = new ThreadLocal<>();
+
+    private record Placement(SpaceGridAddress grid, UUID frameShip) {}
 
     private final ServerLevel spaceLevel;
     private final PhysicsPipeline pipeline;
@@ -77,6 +80,17 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
         this.frames = new SpaceGridFrameRegistry(spaceLevel);
         this.transitions = new SpaceGridFrameTransitions(this, spaceLevel, frames,
                 contraptionOwners, teleportedShips);
+    }
+
+    static <T> T withPlacement(SpaceGridAddress grid, UUID frameShip, Supplier<T> action) {
+        Placement previous = PLACEMENT.get();
+        PLACEMENT.set(new Placement(grid, frameShip));
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) PLACEMENT.remove();
+            else PLACEMENT.set(previous);
+        }
     }
 
     static <T> T withTransferPositions(Map<UUID, SpacePosition> positions, Supplier<T> action) {
@@ -212,7 +226,9 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
     }
 
     private void addShip(ServerSubLevel ship, Pose3dc sourcePose) {
+        frames.invalidateShips();
         UUID id = ship.getUniqueId();
+        Placement placement = PLACEMENT.get();
         SpaceGridDirectory directory = SpaceGridDirectory.get(spaceLevel);
         SpaceGridAddress previousShipAddress = directory.shipAddress(id);
         Map<UUID, SpacePosition> transferPositions = TRANSFER_POSITIONS.get();
@@ -236,7 +252,8 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
             pose = new Pose3d(sourcePose);
         } else if (state == null) {
             Vector3d sourcePosition = new Vector3d(sourcePose.position());
-            SpaceGridAddress baseGrid = logicalOwner == null ? creationGrid(sourcePose.position()) : logicalOwner;
+            SpaceGridAddress baseGrid = placement != null ? placement.grid()
+                    : logicalOwner == null ? creationGrid(sourcePose.position()) : logicalOwner;
             position = SpacePosition.normalize(baseGrid,
                     sourcePosition.x, sourcePosition.y, sourcePosition.z);
             projection = baseGrid;
@@ -256,6 +273,9 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
             frames.dropMembership(existingFrame.get().level(), id);
             existingFrame = Optional.empty();
             previousFrameOwner = null;
+        }
+        if (existingFrame.isEmpty() && placement != null && placement.frameShip() != null) {
+            existingFrame = preferredFrame(placement.frameShip(), position, projection);
         }
         if (existingFrame.isEmpty()) existingFrame = frames.findFrame(position, projection, null);
         boolean allocated = existingFrame.isEmpty();
@@ -301,6 +321,18 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
             else directory.setFrameOwnerAddress(id, previousFrameOwner);
             throw failure;
         }
+    }
+
+    private Optional<FrameLocation> preferredFrame(UUID frameShip, SpacePosition position, SpaceGridAddress projection) {
+        SpaceGridAddress owner = SpaceGridDirectory.get(spaceLevel).frameOwnerAddress(frameShip);
+        if (owner == null) return Optional.empty();
+        Optional<FrameLocation> location = frames.existingFrame(frameShip, owner);
+        if (location.isEmpty() || !location.get().frame().projectionGrid().equals(projection)) return Optional.empty();
+        SpaceGridFrameData.Frame frame = location.get().frame();
+        if (SpacePhysicsFrameGrid.toPhysicsPosition(frame.cell(), frame.origin(), position).isEmpty()) {
+            return Optional.empty();
+        }
+        return location;
     }
 
     private Object invokeShipMethod(PhysicsPipeline host, ServerSubLevel ship, Method method, Object[] args)
@@ -386,7 +418,8 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
                 SpacePosition position = SpaceGridFrameCoordinates.toLogicalPosition(frame, physical.position());
                 Quaterniond orientation = new Quaterniond(physical.orientation());
                 SpaceGridAddress currentProjection = frame.projectionGrid();
-                Optional<SpacePosition> center = averageFramePosition(frame, id, position);
+                Optional<SpacePosition> center = AsteroidFields.isRock(id) ? Optional.empty()
+                        : averageFramePosition(frame, id, position);
                 SpaceGridAddress projection = center.isPresent()
                         ? SpaceGrids.stableFrame(currentProjection, center.get(),
                         SpaceConstants.SHIP_GRID_ATTACH_RANGE * 0.5)
@@ -695,6 +728,7 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
         Map<UUID, ServerSubLevel> ships = frames.loadedShips();
         List<SpacePosition> positions = new ArrayList<>(frame.ships().size());
         for (UUID shipId : frame.ships()) {
+            if (AsteroidFields.isRock(shipId) && !shipId.equals(updatedShip)) continue;
             ServerSubLevel member = ships.get(shipId);
             if (member == null || member.isRemoved()) return Optional.empty();
             positions.add(shipId.equals(updatedShip) ? updatedPosition : SpaceProjection.shipPosition(member));
@@ -949,6 +983,7 @@ final class SpaceGridPhysicsPipeline implements InvocationHandler {
 
     private void cleanupRemovedShip(ServerSubLevel ship, UUID shipId, SpaceGridAddress frameOwner,
                                     boolean removeFrameMembership) {
+        frames.invalidateShips();
         Throwable failure = null;
         try {
             releaseSections(ship);

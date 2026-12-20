@@ -236,7 +236,8 @@ public final class NavigationTableScreen extends Screen {
                 add(new Node(star.id(), null, star.name(), "star", AstronauticsStellarApi.navigationLabelKey(star),
                         true, star.radius(), pos, null, null,
                         star, scaledDays));
-                addBodies(star.bodies(), star.id(), true, pos, scaledDays);
+                addBodies(com.encdata.astronautics.space.CometManager.navigationBodies(star), star.id(), true, pos,
+                        scaledDays);
             }
         }
         collectedCatalogRevision = SpaceCatalog.revision();
@@ -427,6 +428,7 @@ public final class NavigationTableScreen extends Screen {
         hits.clear();
         labelHits.clear();
 
+        drawBelts(g);
         drawOrbits(g, focused, false);
 
         List<Integer> order = new ArrayList<>();
@@ -518,6 +520,86 @@ public final class NavigationTableScreen extends Screen {
             g.drawString(font, galaxy.name(), x, y, TEXT, false);
             labelHits.add(new LabelHit(x - 2, y - 2, x + font.width(galaxy.name()) + 2,
                     y + font.lineHeight + 2, -1, galaxy.id()));
+        }
+    }
+
+    private void drawBelts(GuiGraphics g) {
+        List<com.encdata.astronautics.space.AsteroidFields.Field> fields =
+                com.encdata.astronautics.space.AsteroidFields.fields();
+        if (fields.isEmpty()) return;
+        g.flush();
+        Matrix4f m = g.pose().last().pose();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        boolean any = false;
+        List<Object[]> labels = new ArrayList<>();
+        for (com.encdata.astronautics.space.AsteroidFields.Field field : fields) {
+            Node star = byId.get(field.settings().center());
+            if (star == null) continue;
+            double inner = field.settings().innerRadius();
+            double outer = field.settings().outerRadius();
+            double px = outer * star.renderScale() * ppu;
+            double fade = Math.max(0.0, Math.min(1.0, 1.0 - (px - 1.2 * height) / (1.2 * height)));
+            int alpha = (int) Math.round(46 * fade);
+            if (alpha < 3 || px < 4.0) continue;
+            int rgb = field.settings().color();
+            int r = (rgb >> 16) & 255;
+            int gr = (rgb >> 8) & 255;
+            int b = rgb & 255;
+            double middle = (inner + outer) * 0.5;
+            double[] previousInner = null;
+            double[] previousMiddle = null;
+            double[] previousOuter = null;
+            double[] labelPoint = null;
+            for (int k = 0; k <= PATH_SEGMENTS; k++) {
+                double angle = Math.PI * 2.0 * k / PATH_SEGMENTS;
+                double cos = Math.cos(angle);
+                double sin = Math.sin(angle);
+                double[] in = project(star.renderPos().add(new SpaceVec3(cos * inner, 0.0, sin * inner)
+                        .scale(star.renderScale())));
+                double[] out = project(star.renderPos().add(new SpaceVec3(cos * outer, 0.0, sin * outer)
+                        .scale(star.renderScale())));
+                double[] mid = project(star.renderPos().add(new SpaceVec3(cos * middle, 0.0, sin * middle)
+                        .scale(star.renderScale())));
+                if (labelPoint == null || out[1] > labelPoint[1]) labelPoint = out;
+                if (previousInner != null && in[2] > 0.05 && out[2] > 0.05
+                        && previousInner[2] > 0.05 && previousOuter[2] > 0.05
+                        && Math.abs(out[0] - previousOuter[0]) < 6000 && Math.abs(out[1] - previousOuter[1]) < 6000) {
+                    buf.addVertex(m, (float) previousInner[0], (float) previousInner[1], 0f).setColor(r, gr, b, 0);
+                    buf.addVertex(m, (float) previousMiddle[0], (float) previousMiddle[1], 0f).setColor(r, gr, b, alpha);
+                    buf.addVertex(m, (float) mid[0], (float) mid[1], 0f).setColor(r, gr, b, alpha);
+                    buf.addVertex(m, (float) in[0], (float) in[1], 0f).setColor(r, gr, b, 0);
+                    buf.addVertex(m, (float) previousMiddle[0], (float) previousMiddle[1], 0f).setColor(r, gr, b, alpha);
+                    buf.addVertex(m, (float) previousOuter[0], (float) previousOuter[1], 0f).setColor(r, gr, b, 0);
+                    buf.addVertex(m, (float) out[0], (float) out[1], 0f).setColor(r, gr, b, 0);
+                    buf.addVertex(m, (float) mid[0], (float) mid[1], 0f).setColor(r, gr, b, alpha);
+                    any = true;
+                }
+                previousInner = in;
+                previousMiddle = mid;
+                previousOuter = out;
+            }
+            if (labelPoint != null && labelPoint[2] > 0.05 && fade > 0.3) {
+                labels.add(new Object[]{field, labelPoint});
+            }
+        }
+        if (any) {
+            MeshData mesh = buf.build();
+            if (mesh != null) BufferUploader.drawWithShader(mesh);
+        }
+        RenderSystem.disableBlend();
+        for (Object[] label : labels) {
+            var field = (com.encdata.astronautics.space.AsteroidFields.Field) label[0];
+            double[] point = (double[]) label[1];
+            Component name = Component.translatable("gui.astronautics.navigation.belt."
+                    + field.id().getNamespace() + "." + field.id().getPath().replace('/', '.'));
+            int x = (int) point[0] - font.width(name) / 2;
+            int y = (int) point[1] + 4;
+            if (x < -200 || x > width + 200 || y < -20 || y > height + 20) continue;
+            g.drawString(font, name, x, y, DIM, false);
         }
     }
 

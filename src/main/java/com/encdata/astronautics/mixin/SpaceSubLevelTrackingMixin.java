@@ -2,6 +2,7 @@ package com.encdata.astronautics.mixin;
 
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceProjection;
+import com.encdata.astronautics.space.AsteroidFields;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -44,7 +45,7 @@ public abstract class SpaceSubLevelTrackingMixin {
                                                          Vector3dc position, Operation<Boolean> original,
                                                          @Local ServerSubLevel ship) {
         if (player instanceof ServerPlayer serverPlayer && astronautics$isMainSpace(ship)) {
-            return SpaceProjection.isWithinRange(serverPlayer, ship, SpaceConstants.SHIP_TRACKING_RANGE);
+            return SpaceProjection.isWithinRange(serverPlayer, ship, astronautics$range(ship));
         }
         return original.call(system, player, position);
     }
@@ -63,10 +64,15 @@ public abstract class SpaceSubLevelTrackingMixin {
         }
         for (ServerPlayer player : ship.getLevel().getServer().getPlayerList().getPlayers()) {
             if (!SpaceConstants.isSpace(player.level())) continue;
-            if (SpaceProjection.isWithinRange(player, ship, SpaceConstants.SHIP_TRACKING_RANGE)) {
+            if (SpaceProjection.isWithinRange(player, ship, astronautics$range(ship))) {
                 tracking.add(player.getGameProfile().getId());
             }
         }
+    }
+
+    @Unique
+    private static double astronautics$range(ServerSubLevel ship) {
+        return AsteroidFields.isRock(ship) ? AsteroidFields.TRACKING_RANGE : SpaceConstants.SHIP_TRACKING_RANGE;
     }
 
     @Unique

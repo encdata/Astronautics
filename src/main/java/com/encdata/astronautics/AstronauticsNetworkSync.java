@@ -72,6 +72,11 @@ public final class AstronauticsNetworkSync {
                     UniverseSyncStore.accept(payload, clientTime, minecraft.getConnection().registryAccess());
                 }));
         registrar.playToClient(
+                com.encdata.astronautics.space.AsteroidFields.SyncPayload.TYPE,
+                com.encdata.astronautics.space.AsteroidFields.SyncPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        com.encdata.astronautics.client.AsteroidClient.accept(payload)));
+        registrar.playToClient(
                 SpaceGridSyncPayload.TYPE,
                 SpaceGridSyncPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() ->
@@ -140,19 +145,8 @@ public final class AstronauticsNetworkSync {
         registrar.playToClient(
                 AstraComputerScriptScreenPayload.TYPE,
                 AstraComputerScriptScreenPayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(() -> {
-                    var minecraft = net.minecraft.client.Minecraft.getInstance();
-                    if (minecraft.screen instanceof AstraComputerScreen screen
-                            && screen.menuId() == payload.menuId() && payload.hidden()) {
-                        screen.hideScreen();
-                    } else if (minecraft.screen instanceof AstraComputerScreen screen
-                            && screen.menuId() == payload.menuId() && !payload.hidden()) {
-                        screen.showScreen();
-                    } else if (minecraft.screen instanceof AstraComputerControlScreen screen
-                            && screen.terminal().menuId() == payload.menuId() && !payload.hidden()) {
-                        minecraft.setScreen(screen.terminal());
-                    }
-                }));
+                (payload, context) -> context.enqueueWork(() ->
+                        AstraComputerControlScreen.applyScriptScreen(payload)));
         registrar.playToServer(
                 AstraComputerStateRequestPayload.TYPE,
                 AstraComputerStateRequestPayload.STREAM_CODEC,
@@ -382,6 +376,30 @@ public final class AstronauticsNetworkSync {
         if (players.isEmpty()) return;
         List<UniverseSyncPayload> payloads = universePayload(server.overworld().getGameTime());
         for (ServerPlayer player : players) sendUniverse(player, payloads);
+    }
+
+    public static void syncAsteroids(ServerPlayer player) {
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, asteroidPayload(player.server));
+    }
+
+    public static void syncAsteroidsToPlayers(MinecraftServer server) {
+        if (server == null || server.getPlayerList().getPlayers().isEmpty()) return;
+        var payload = asteroidPayload(server);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, payload);
+        }
+    }
+
+    private static com.encdata.astronautics.space.AsteroidFields.SyncPayload asteroidPayload(MinecraftServer server) {
+        var space = server.getLevel(com.encdata.astronautics.space.SpaceConstants.SPACE_LEVEL);
+        long[] gone = space == null ? new long[0] : com.encdata.astronautics.space.AsteroidManager.goneIds(space);
+        var moved = space == null ? java.util.List.<com.encdata.astronautics.space.AsteroidFields.Moved>of()
+                : com.encdata.astronautics.space.AsteroidManager.movedRocks(space);
+        return new com.encdata.astronautics.space.AsteroidFields.SyncPayload(
+                com.encdata.astronautics.space.AsteroidFields.seed(),
+                com.encdata.astronautics.space.AsteroidFields.sources(), gone, moved,
+                space == null ? new long[0] : com.encdata.astronautics.space.AsteroidManager.modifiedIds(space),
+                com.encdata.astronautics.space.CometManager.encodeVisitors());
     }
 
     static void syncUniverse(ServerPlayer player) {

@@ -16,6 +16,7 @@ import java.util.Map;
 final class CelestialGalaxyCache {
     private static double cachedTimeDays = Double.NaN;
     private static long cachedCatalogRevision = Long.MIN_VALUE;
+    private static long cachedCometRevision = Long.MIN_VALUE;
     private static List<ResolvedGalaxy> cachedGalaxies = List.of();
     private static List<SpaceVec3> cachedSunPositions = List.of();
 
@@ -23,12 +24,21 @@ final class CelestialGalaxyCache {
 
     static List<ResolvedGalaxy> resolve(double timeDays) {
         long catalogRevision = SpaceCatalog.revision();
-        if (timeDays == cachedTimeDays && catalogRevision == cachedCatalogRevision) return cachedGalaxies;
+        long cometRevision = com.encdata.astronautics.space.CometManager.revision();
+        if (timeDays == cachedTimeDays && catalogRevision == cachedCatalogRevision
+                && cometRevision == cachedCometRevision) return cachedGalaxies;
 
         List<ResolvedGalaxy> resolved = new ArrayList<>();
         List<SpaceVec3> suns = new ArrayList<>();
         for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
-            Map<ResourceLocation, SpaceVec3> positions = CelestialPositionResolver.resolve(galaxy, timeDays);
+            Map<ResourceLocation, SpaceVec3> positions = new HashMap<>(CelestialPositionResolver.resolve(galaxy, timeDays));
+            for (GalaxyData.StarData star : galaxy.stars()) {
+                SpaceVec3 starPosition = positions.get(star.id());
+                if (starPosition == null) continue;
+                for (var visitor : com.encdata.astronautics.space.CometManager.visitorsOf(star.id())) {
+                    positions.put(visitor.id(), starPosition.add(visitor.positionAt(timeDays * galaxy.timeScale())));
+                }
+            }
             resolved.add(new ResolvedGalaxy(galaxy, positions, Map.of(), positions));
             for (GalaxyData.StarData star : galaxy.stars()) {
                 SpaceVec3 position = positions.get(star.id());
@@ -38,6 +48,7 @@ final class CelestialGalaxyCache {
 
         cachedTimeDays = timeDays;
         cachedCatalogRevision = catalogRevision;
+        cachedCometRevision = cometRevision;
         cachedGalaxies = List.copyOf(resolved);
         cachedSunPositions = List.copyOf(suns);
         return cachedGalaxies;

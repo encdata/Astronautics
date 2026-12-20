@@ -45,6 +45,7 @@ public final class AstronauticsCelestialApi {
     static {
         BUILTIN_BODY_TYPES.register("planet", () -> DEFAULT_PLANET_BODY_TYPE);
         BUILTIN_BODY_TYPES.register("moon", () -> DEFAULT_MOON_BODY_TYPE);
+        BUILTIN_BODY_TYPES.register("comet", () -> com.encdata.astronautics.space.CometManager.TYPE);
     }
 
     public static DeferredRegister<CelestialBodyType<?>> createBodyTypes(String modId) {

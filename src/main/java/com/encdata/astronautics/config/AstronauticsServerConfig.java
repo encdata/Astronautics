@@ -42,6 +42,16 @@ public final class AstronauticsServerConfig extends ConfigBase {
             "space_reentry_entry_range", "Distance from an atmosphere where space reentry can begin");
     public final ConfigBool disableReentryDamage = b(false,
             "disable_reentry_damage", "Disable ship block damage caused by reentry");
+    public final ConfigInt asteroidRange = i(384, 64, 2048,
+            "asteroid_range", "Distance from a player where asteroids become Sable sublevels");
+    public final ConfigInt asteroidsPerPlayer = i(32, 0, 512,
+            "asteroids_per_player", "Maximum number of asteroid sublevels around one player");
+    public final ConfigInt asteroidsTotal = i(160, 0, 4096,
+            "asteroids_total", "Maximum number of asteroid sublevels on the whole server");
+    public final ConfigInt cometVisitorDays = i(8, 0, 10000,
+            "comet_visitor_days", "Average in-game days between random visitor comets, 0 disables them");
+    public final ConfigInt cometVisitorsMax = i(2, 0, 16,
+            "comet_visitors_max", "Maximum number of visitor comets in the system at once");
 
     private AstronauticsServerConfig() {}
 

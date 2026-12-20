@@ -60,29 +60,29 @@ public final class SpaceGridDirectory extends SavedData {
     }
 
     public void setShipAddress(UUID shipId, SpaceGridAddress address) {
-        if (address.equals(shipAddresses.put(shipId, address))) return;
+        if (address.equals(shipAddresses.put(shipId, address)) || AsteroidFields.isRock(shipId)) return;
         setDirty();
     }
 
     public void removeShipAddress(UUID shipId) {
-        if (shipAddresses.remove(shipId) != null) setDirty();
+        if (shipAddresses.remove(shipId) != null && !AsteroidFields.isRock(shipId)) setDirty();
     }
 
     public void setFrameOwnerAddress(UUID shipId, SpaceGridAddress address) {
-        if (address.equals(frameOwnerAddresses.put(shipId, address))) return;
+        if (address.equals(frameOwnerAddresses.put(shipId, address)) || AsteroidFields.isRock(shipId)) return;
         setDirty();
     }
 
     public SpaceGridAddress removeShip(UUID shipId) {
         SpaceGridAddress removed = shipAddresses.remove(shipId);
         SpaceGridAddress frameOwner = frameOwnerAddresses.remove(shipId);
-        if (removed != null || frameOwner != null) setDirty();
+        if ((removed != null || frameOwner != null) && !AsteroidFields.isRock(shipId)) setDirty();
         return removed;
     }
 
     public SpaceGridAddress removeFrameOwner(UUID shipId) {
         SpaceGridAddress removed = frameOwnerAddresses.remove(shipId);
-        if (removed != null) setDirty();
+        if (removed != null && !AsteroidFields.isRock(shipId)) setDirty();
         return removed;
     }
 
@@ -136,6 +136,7 @@ public final class SpaceGridDirectory extends SavedData {
 
         ListTag ships = new ListTag();
         for (Map.Entry<UUID, SpaceGridAddress> entry : shipAddresses.entrySet()) {
+            if (AsteroidFields.isRock(entry.getKey())) continue;
             CompoundTag ship = new CompoundTag();
             ship.put("id", NbtUtils.createUUID(entry.getKey()));
             ship.put(ADDRESS_KEY, SpaceGridAddress.CODEC
@@ -146,6 +147,7 @@ public final class SpaceGridDirectory extends SavedData {
 
         ListTag frameOwners = new ListTag();
         for (Map.Entry<UUID, SpaceGridAddress> entry : frameOwnerAddresses.entrySet()) {
+            if (AsteroidFields.isRock(entry.getKey())) continue;
             CompoundTag frameOwner = new CompoundTag();
             frameOwner.put("id", NbtUtils.createUUID(entry.getKey()));
             frameOwner.put(ADDRESS_KEY, SpaceGridAddress.CODEC

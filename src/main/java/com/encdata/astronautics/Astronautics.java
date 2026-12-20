@@ -25,6 +25,7 @@ import com.encdata.astronautics.registry.client.AstronauticsParticles;
 import com.encdata.astronautics.registry.client.AstronauticsSounds;
 import com.encdata.astronautics.server.AstronauticsPlayerTickHandler;
 import com.encdata.astronautics.server.AstronauticsServerRegistrations;
+import com.encdata.astronautics.space.AsteroidManager;
 import com.encdata.astronautics.space.AstronauticsDimensionTransfer;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.ReentrySystem;
@@ -122,12 +123,14 @@ public final class Astronautics {
     private void onServerStarted(ServerStartedEvent event) {
         ACTIVE_SERVER = event.getServer();
         SpaceShipActivation.start();
+        AsteroidManager.start(event.getServer());
         AstronauticsDimensionTransfer.resetShutdownState();
         SpaceGridLevelFactory.getOrCreate(event.getServer(), SpaceGridAddress.ORIGIN);
     }
 
     private void onServerStopping(ServerStoppingEvent event) {
         AstraScriptEngine.clearWaits(event.getServer());
+        AsteroidManager.onServerStopping(event.getServer());
         AstronauticsDimensionTransfer.beginShutdown();
         SpaceShipActivation.beginShutdown();
         SpaceGridLevelFactory.flushPending(event.getServer());
@@ -162,6 +165,7 @@ public final class Astronautics {
         ServerLevel spaceLevel = server.getLevel(SpaceConstants.SPACE_LEVEL);
         if (spaceLevel != null) {
             SpaceShipActivation.tick(spaceLevel);
+            AsteroidManager.tick(spaceLevel);
             SpaceShipPlanetEntry.tick(spaceLevel);
         }
         ShipAtmosphereSystem.tickAll(server.getTickCount());
@@ -180,6 +184,7 @@ public final class Astronautics {
 
     private void syncPlayerAfterLogin(ServerPlayer player) {
         AstronauticsNetworkSync.syncUniverse(player);
+        AstronauticsNetworkSync.syncAsteroids(player);
         AstronauticsNetworkSync.scheduleUniverseResync(player);
         AstronauticsNetworkSync.syncReentryStatesTo(player, true);
     }
@@ -194,6 +199,10 @@ public final class Astronautics {
 
     public static void syncUniverseToPlayers() {
         AstronauticsNetworkSync.syncUniverseToPlayers(ACTIVE_SERVER);
+    }
+
+    public static void syncAsteroidsToPlayers() {
+        AstronauticsNetworkSync.syncAsteroidsToPlayers(ACTIVE_SERVER);
     }
 
     private void onPlayerTick(PlayerTickEvent.Post event) {
