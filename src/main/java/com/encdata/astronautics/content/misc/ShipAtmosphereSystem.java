@@ -697,10 +697,11 @@ public final class ShipAtmosphereSystem {
 
     public static void tickLivingEntity(LivingEntity entity) {
         if (entity.level().isClientSide) return;
-        ShipAtmosphereScanner.Compartment room = roomFor(entity);
         boolean ambientOxygen = hasAmbientOxygen(entity);
-        if (room == null || ambientOxygen && !room.sealed) {
-            if (!ambientOxygen && !SpaceSuitItem.consumeBreathableAir(entity)
+        ShipAtmosphereScanner.Compartment room = roomFor(entity);
+        if (room == null) {
+            if (ambientOxygen) return;
+            if (!SpaceSuitItem.consumeBreathableAir(entity)
                     && (entity.tickCount & 1) == 0) {
                 entity.hurt(AstronauticsDamageSources.vacuum(entity.level()), 2.0F);
             }
@@ -709,7 +710,7 @@ public final class ShipAtmosphereSystem {
         if (room != null) applyAirflow(entity, room);
         if (room.oxygenPartialPressurePa()
                 < ShipAtmosphereScanner.Compartment.BREATHABLE_OXYGEN_PRESSURE_PA) {
-            if (SpaceSuitItem.consumeBreathableAir(entity)) return;
+            if (ambientOxygen || SpaceSuitItem.consumeBreathableAir(entity)) return;
             if ((entity.tickCount & 1) == 0) entity.hurt(AstronauticsDamageSources.vacuum(entity.level()), 2.0F);
             return;
         }
@@ -721,11 +722,11 @@ public final class ShipAtmosphereSystem {
     }
 
     public static boolean canBreathe(Player player) {
+        if (hasAmbientOxygen(player)) return true;
         ShipAtmosphereScanner.Compartment room = roomFor(player);
         if (room != null && room.oxygenPartialPressurePa()
                 >= ShipAtmosphereScanner.Compartment.BREATHABLE_OXYGEN_PRESSURE_PA) return true;
         if (room != null && room.sealed) return false;
-        if (hasAmbientOxygen(player)) return true;
         if (!SpaceSuitItem.hasSealedSuit(player)) return false;
         return player.getAbilities().instabuild || OxygenStorage.get(
                 player.getItemBySlot(EquipmentSlot.CHEST)) > 0;

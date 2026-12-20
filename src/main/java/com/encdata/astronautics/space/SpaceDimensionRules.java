@@ -71,6 +71,7 @@ public final class SpaceDimensionRules {
     public static void onLivingBreathe(LivingBreatheEvent event) {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide) return;
+        if (ShipAtmosphereSystem.hasAmbientOxygen(entity)) return;
         if (ShipAtmosphereSystem.isInPressurizedRoom(entity)) {
             event.setCanBreathe(true);
             return;
@@ -79,7 +80,6 @@ public final class SpaceDimensionRules {
             event.setCanBreathe(SpaceSuitItem.consumeBreathableAir(entity));
             return;
         }
-        if (ShipAtmosphereSystem.hasAmbientOxygen(entity)) return;
         event.setCanBreathe(SpaceSuitItem.consumeBreathableAir(entity));
     }
 
