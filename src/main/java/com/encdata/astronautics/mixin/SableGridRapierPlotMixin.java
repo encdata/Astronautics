@@ -2,6 +2,8 @@ package com.encdata.astronautics.mixin;
 
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceGridLevelFactory;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.ryanhcode.sable.ActiveSableCompanion;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.sublevel.SubLevel;
@@ -14,6 +16,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3dc;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -63,13 +66,14 @@ public abstract class SableGridRapierPlotMixin {
         return ServerSubLevelContainer.getContainer(astronautics$plotLevel(level));
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "handleBlockChange",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;"),
             remap = false
     )
-    private net.minecraft.world.level.block.state.BlockState astronautics$mainSpaceBlockState(ServerLevel level, BlockPos pos) {
-        return astronautics$plotLevel(level).getBlockState(pos);
+    private BlockState astronautics$mainSpaceBlockState(ServerLevel level, BlockPos pos,
+                                                        Operation<BlockState> original) {
+        return original.call(astronautics$plotLevel(level), pos);
     }
 
     @Redirect(
