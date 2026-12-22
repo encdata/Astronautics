@@ -88,6 +88,7 @@ public abstract class SpaceGridMinecraftServerMixin implements SpaceGridServerAc
         astronautics$touchGridLevel(level.dimension());
         if (astronautics$tickingLevels) astronautics$pendingGridLevels.add(level);
         else levels.put(level.dimension(), level);
+        NeoForge.EVENT_BUS.post(new LevelEvent.Load(level));
     }
 
     @Override
