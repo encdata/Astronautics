@@ -33,6 +33,7 @@ import java.util.UUID;
 public final class AstronauticsDimensionTransfer {
     private static final Set<UUID> PENDING_PLAYER_TRANSFERS = new HashSet<>();
     private static final Set<UUID> TRANSFERRING_SHIPS = new HashSet<>();
+    static final double TICKS_PER_SECOND = 20.0;
     private static boolean shuttingDown;
 
     private AstronauticsDimensionTransfer() {}
@@ -386,7 +387,8 @@ public final class AstronauticsDimensionTransfer {
                 RigidBodyHandle handle = RigidBodyHandle.of(destinationShip);
                 if (handle != null && handle.isValid()) {
                     Vector3d velocity = handle.getLinearVelocity(new Vector3d());
-                    movedPlayer.setDeltaMovement(new Vec3(velocity.x, velocity.y, velocity.z));
+                    movedPlayer.setDeltaMovement(new Vec3(velocity.x, velocity.y, velocity.z)
+                            .scale(1.0 / TICKS_PER_SECOND));
                 }
                 state.saveToPlayer(movedPlayer);
 

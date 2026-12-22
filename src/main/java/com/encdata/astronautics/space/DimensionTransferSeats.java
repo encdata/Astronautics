@@ -4,6 +4,7 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.entities.AstronauticsSeatEntity;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.mixinterface.player_freezing.PlayerFreezeExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
@@ -16,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import org.joml.Vector3d;
 
 import java.util.Collection;
 import java.util.List;
@@ -24,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 final class DimensionTransferSeats {
+    private static final int SEAT_SEARCH_DEPTH = 4;
     private static final String RECONNECT_SEAT_KEY = "astronautics_reconnect_seat";
     private static final String SHIP_ID_KEY = "ship_id";
     private static final String SEAT_X_KEY = "seat_x";
@@ -103,7 +106,7 @@ final class DimensionTransferSeats {
         }
 
         if (savedSeat.getBoolean(ASTRONAUTICS_SEAT_KEY)) {
-            if (!isSolidSeatSurface(player.serverLevel(), seatPosition)) {
+            if (!isSeatSurface(player.serverLevel(), seatPosition)) {
                 player.getPersistentData().remove(RECONNECT_SEAT_KEY);
                 return;
             }
@@ -162,7 +165,8 @@ final class DimensionTransferSeats {
                 ? SpaceGrids.simulationGrid(level, anchor) : null;
         for (ServerPlayer player : level.players()) {
             if (shipGrid != null && player != trigger && !shipGrid.equals(SpaceGrids.of(player))) continue;
-            if (player.isPassenger() || !player.onGround()) continue;
+            if (player.isPassenger() || player.isSpectator() || player.isDeadOrDying()) continue;
+            if (!player.onGround() && player.getAbilities().flying) continue;
 
             ServerSubLevel ship = SpaceShipIntegration.containing(player) instanceof ServerSubLevel direct
                     && ships.contains(direct)
@@ -170,11 +174,22 @@ final class DimensionTransferSeats {
                     : DimensionTransferGeometry.nearestInChain(player.position(), ships, 5.0);
             if (ship == null) continue;
 
-            BlockPos surface = player.getOnPos();
-            if (Sable.HELPER.getContaining(level, surface) != ship
-                    || !isSolidSeatSurface(level, surface)) continue;
-            sitOnAstronauticsSeat(level, ship, surface, player);
+            BlockPos surface = supportBelow(level, ship, player);
+            if (surface != null) sitOnAstronauticsSeat(level, ship, surface, player);
         }
+    }
+
+    private static BlockPos supportBelow(ServerLevel level, ServerSubLevel ship, ServerPlayer player) {
+        Vector3d local = ship.logicalPose().transformPositionInverse(JOMLConversion.toJOML(player.position()));
+        BlockPos feet = BlockPos.containing(local.x, local.y - 0.01, local.z);
+        for (int depth = 0; depth <= SEAT_SEARCH_DEPTH; depth++) {
+            BlockPos surface = feet.below(depth);
+            if (Sable.HELPER.getContaining(level, surface) != ship || !isSeatSurface(level, surface)) continue;
+            BlockPos below = surface.below();
+            return surfaceTop(level, surface) < 0.5 && Sable.HELPER.getContaining(level, below) == ship
+                    && isSeatSurface(level, below) ? below : surface;
+        }
+        return null;
     }
 
     private static boolean sitOnAstronauticsSeat(ServerLevel level, ServerSubLevel subLevel,
@@ -196,7 +211,8 @@ final class DimensionTransferSeats {
         }
 
         AstronauticsSeatEntity seat = new AstronauticsSeatEntity(level);
-        seat.setPos(surface.getX() + 0.5, surface.getY() + 0.5, surface.getZ() + 0.5);
+        seat.setPos(surface.getX() + 0.5, surface.getY() + Math.clamp(surfaceTop(level, surface) - 0.5, 0.0, 0.5),
+                surface.getZ() + 0.5);
         if (Sable.HELPER.getContaining(level, surface) != subLevel || !level.addFreshEntity(seat)) {
             seat.discard();
             return false;
@@ -211,19 +227,23 @@ final class DimensionTransferSeats {
         if (!(vehicle instanceof AstronauticsSeatEntity)) return null;
         BlockPos surface = vehicle.blockPosition();
         if (Sable.HELPER.getContaining(source, surface) != subLevel
-                || !isSolidSeatSurface(source, surface)) return null;
+                || !isSeatSurface(source, surface)) return null;
         return DimensionTransferGeometry.toPlotOffset(subLevel, surface);
     }
 
     static boolean restoreAstronauticsSeat(ServerLevel level, ServerSubLevel subLevel,
                                             BlockPos surface, ServerPlayer player) {
         return Sable.HELPER.getContaining(level, surface) == subLevel
-                && isSolidSeatSurface(level, surface)
+                && isSeatSurface(level, surface)
                 && sitOnAstronauticsSeat(level, subLevel, surface, player);
     }
 
-    private static boolean isSolidSeatSurface(ServerLevel level, BlockPos position) {
-        return level.getBlockState(position).isFaceSturdy(level, position, Direction.UP);
+    private static boolean isSeatSurface(ServerLevel level, BlockPos position) {
+        return !level.getBlockState(position).getCollisionShape(level, position).isEmpty();
+    }
+
+    private static double surfaceTop(ServerLevel level, BlockPos position) {
+        return level.getBlockState(position).getCollisionShape(level, position).max(Direction.Axis.Y);
     }
 
     static boolean isValidCreateSeatRide(ServerLevel level, ServerSubLevel subLevel, ServerPlayer player) {
