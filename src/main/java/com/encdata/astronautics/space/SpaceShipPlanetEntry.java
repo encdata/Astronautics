@@ -1,6 +1,7 @@
 package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -20,7 +21,23 @@ import java.util.UUID;
 public final class SpaceShipPlanetEntry {
     private SpaceShipPlanetEntry() {}
 
+    private static void launchUnmanned(ServerLevel space) {
+        double altitude = AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks();
+        for (CelestialBodyData body : SpaceCatalog.dimensionedBodies()) {
+            ServerLevel planet = space.getServer().getLevel(ResourceKey.create(
+                    Registries.DIMENSION, body.dimension().orElseThrow()));
+            var container = planet == null ? null : SubLevelContainer.getContainer(planet);
+            if (container == null) continue;
+            for (ServerSubLevel ship : List.copyOf(container.getAllSubLevels())) {
+                if (ship.isRemoved() || ship.logicalPose().position().y() < altitude
+                        || !PlanetTransitionService.crew(planet, ship).isEmpty()) continue;
+                PlanetTransitionService.ascendUnmanned(planet, space, ship, body);
+            }
+        }
+    }
+
     public static void tick(ServerLevel space) {
+        launchUnmanned(space);
         var container = SubLevelContainer.getContainer(space);
         if (container == null) return;
         List<ServerSubLevel> ships = List.copyOf(container.getAllSubLevels());

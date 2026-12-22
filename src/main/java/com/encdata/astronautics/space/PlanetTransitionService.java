@@ -45,7 +45,7 @@ public final class PlanetTransitionService {
         SpacePosition bodyPosition = PlanetTransitions.bodyPosition(body, timeDays);
         if (bodyPosition == null) return false;
 
-        Quaterniondc toSpace = toSpace(player, body);
+        Quaterniondc toSpace = toSpace(player.serverLevel(), player.getY(), storedFrame(player), body);
         SpacePosition reference = PlanetTransitions.exitReference(bodyPosition, body,
                 AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks(), toSpace);
         Vector3d bodyVelocity = PlanetTransitions.bodyVelocity(body, player.level());
@@ -73,6 +73,18 @@ public final class PlanetTransitionService {
                 .scale(1.0 / AstronauticsDimensionTransfer.TICKS_PER_SECOND));
         moved.connection.send(new ClientboundSetEntityMotionPacket(moved));
         return true;
+    }
+
+    public static boolean ascendUnmanned(ServerLevel planet, ServerLevel spaceLevel, ServerSubLevel ship,
+                                         CelestialBodyData body) {
+        SpacePosition bodyPosition = PlanetTransitions.bodyPosition(body, planet.getDayTime() / 24000.0);
+        if (bodyPosition == null) return false;
+        Vector3dc root = ship.logicalPose().position();
+        Quaterniondc toSpace = toSpace(planet, root.y(), null, body);
+        SpacePosition reference = PlanetTransitions.exitReference(bodyPosition, body,
+                AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks(), toSpace);
+        return ascendShip(null, spaceLevel, ship, reference, new Vec3(root.x(), root.y(), root.z()),
+                toSpace, PlanetTransitions.bodyVelocity(body, planet));
     }
 
     private static boolean ascendShip(ServerPlayer trigger, ServerLevel spaceLevel, ServerSubLevel ship,
@@ -203,10 +215,10 @@ public final class PlanetTransitionService {
         return new Quaterniond().rotationTo(radial.normalize(), new Vector3d(0.0, 1.0, 0.0));
     }
 
-    public static Quaterniond toSpace(ServerPlayer player, CelestialBodyData body) {
-        double weight = PlanetTransitions.frameWeight(body, Math.max(0.0, player.getY()));
-        Quaterniond base = PlanetTransitions.skyBase(body, player.level());
-        Quaterniond stored = storedFrame(player);
+    private static Quaterniond toSpace(ServerLevel level, double altitude, Quaterniond stored,
+                                       CelestialBodyData body) {
+        double weight = PlanetTransitions.frameWeight(body, Math.max(0.0, altitude));
+        Quaterniond base = PlanetTransitions.skyBase(body, level);
         Quaterniond top = stored != null ? stored : PlanetTransitions.poleFrame(base);
         Quaterniond sky = new Quaterniond().slerp(top, weight).mul(base);
         return sky.conjugate();
