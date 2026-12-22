@@ -21,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 import java.util.HashSet;
 import java.util.HashMap;
@@ -194,12 +195,13 @@ public final class AstronauticsDimensionTransfer {
                                        SpaceVec3 destinationRoot, ServerSubLevel containing,
                                        SpacePosition logicalDestinationRoot) {
         return transferShip(trigger, destination, destinationRoot, containing, logicalDestinationRoot,
-                new Quaterniond());
+                new Quaterniond(), new Vector3d());
     }
 
     public static boolean transferShip(ServerPlayer trigger, ServerLevel destination,
                                        SpaceVec3 destinationRoot, ServerSubLevel containing,
-                                       SpacePosition logicalDestinationRoot, Quaterniondc rotation) {
+                                       SpacePosition logicalDestinationRoot, Quaterniondc rotation,
+                                       Vector3dc addedVelocity) {
         if (containing == null || containing.isRemoved() || destination == null || destinationRoot == null
                 || !Double.isFinite(destinationRoot.x()) || !Double.isFinite(destinationRoot.y())
                 || !Double.isFinite(destinationRoot.z())) {
@@ -213,16 +215,17 @@ public final class AstronauticsDimensionTransfer {
         Quaterniond transform = new Quaterniond(rotation).normalize();
         if (!SpaceGrids.isMainSpace(source)) {
             return transferGroup(trigger, destination, destinationRoot, containing, logicalDestinationRoot,
-                    transform);
+                    transform, addedVelocity);
         }
         return SpaceGrids.within(SpaceGrids.simulationGrid(source, containing),
                 () -> transferGroup(trigger, destination, destinationRoot, containing, logicalDestinationRoot,
-                        transform));
+                        transform, addedVelocity));
     }
 
     private static boolean transferGroup(ServerPlayer trigger, ServerLevel destination,
                                          SpaceVec3 destinationRoot, ServerSubLevel containing,
-                                         SpacePosition logicalDestinationRoot, Quaterniondc rotation) {
+                                         SpacePosition logicalDestinationRoot, Quaterniondc rotation,
+                                         Vector3dc addedVelocity) {
         ServerLevel source = containing.getLevel();
         if (shuttingDown || source == destination) return false;
 
@@ -258,6 +261,16 @@ public final class AstronauticsDimensionTransfer {
             PENDING_PLAYER_TRANSFERS.add(passenger.player().getUUID());
         }
         for (ServerSubLevel subLevel : group) TRANSFERRING_SHIPS.add(subLevel.getUniqueId());
+        Map<UUID, Vector3d> linearVelocities = new HashMap<>();
+        Map<UUID, Vector3d> angularVelocities = new HashMap<>();
+        for (ServerSubLevel subLevel : group) {
+            RigidBodyHandle handle = RigidBodyHandle.of(subLevel);
+            if (handle == null || !handle.isValid()) continue;
+            linearVelocities.put(subLevel.getUniqueId(),
+                    rotation.transform(handle.getLinearVelocity(new Vector3d())).add(addedVelocity));
+            angularVelocities.put(subLevel.getUniqueId(),
+                    rotation.transform(handle.getAngularVelocity(new Vector3d())));
+        }
 
         try {
             Vector3d target = new Vector3d(destinationRoot.x(), destinationRoot.y(), destinationRoot.z());
@@ -294,6 +307,16 @@ public final class AstronauticsDimensionTransfer {
                     }
                 }
                 return false;
+            }
+
+            for (Map.Entry<UUID, Vector3d> entry : linearVelocities.entrySet()) {
+                if (!(destinationContainer.getSubLevel(entry.getKey()) instanceof ServerSubLevel moved)) continue;
+                RigidBodyHandle handle = RigidBodyHandle.of(moved);
+                if (handle == null || !handle.isValid()) continue;
+                handle.addLinearAndAngularVelocity(
+                        new Vector3d(entry.getValue()).sub(handle.getLinearVelocity(new Vector3d())),
+                        new Vector3d(angularVelocities.get(entry.getKey()))
+                                .sub(handle.getAngularVelocity(new Vector3d())));
             }
 
             if (!entityIds.isEmpty()) {

@@ -101,14 +101,8 @@ public final class ReentrySystem {
             return ReentryState.inactive(false, position, 0.0, 0.0, velocity);
         }
         inward = inward.normalize();
-        double dt = 1.0 / 24000.0;
-        SpaceVec3 before = CelestialPositionResolver.resolveBody(nearestBody.id(), nearest.galaxy(), timeDays - dt);
-        SpaceVec3 after = CelestialPositionResolver.resolveBody(nearestBody.id(), nearest.galaxy(), timeDays + dt);
-        if (before == null || after == null || !isFinite(before) || !isFinite(after)) {
-            return ReentryState.inactive(false, position, nearestDistance, Double.POSITIVE_INFINITY, velocity);
-        }
-        Vec3 planetVelocity = new Vec3((after.x() - before.x()) / 2.0,
-                (after.y() - before.y()) / 2.0, (after.z() - before.z()) / 2.0);
+        Vector3d bodyVelocity = PlanetTransitions.bodyVelocity(nearestBody, level);
+        Vec3 planetVelocity = new Vec3(bodyVelocity.x, bodyVelocity.y, bodyVelocity.z);
         Vec3 relativeVelocity = velocity.subtract(planetVelocity);
         if (!isFinite(relativeVelocity)) {
             return ReentryState.inactive(false, position, nearestDistance, Double.POSITIVE_INFINITY, velocity);

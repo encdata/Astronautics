@@ -6,6 +6,7 @@ import com.encdata.astronautics.network.PlanetFrameSyncPayload;
 import dev.egg.dimensionalsable.SubLevelWarper;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -41,6 +42,7 @@ public final class PlanetTransitionService {
         Quaterniondc toSpace = toSpace(player, body);
         SpacePosition reference = PlanetTransitions.exitReference(bodyPosition, body,
                 AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks(), toSpace);
+        Vector3d bodyVelocity = PlanetTransitions.bodyVelocity(body, player.level());
         if (ship != null) {
             Vector3dc root = ship.logicalPose().position();
             SpacePosition logicalRoot = PlanetTransitions.exitRoot(reference, player.position(),
@@ -48,7 +50,8 @@ public final class PlanetTransitionService {
             List<ServerPlayer> crew = crew(player.serverLevel(), ship);
             crew.add(player);
             boolean transferred = AstronauticsDimensionTransfer.transferShip(player, spaceLevel,
-                    new SpaceVec3(logicalRoot.x(), logicalRoot.y(), logicalRoot.z()), ship, logicalRoot, toSpace);
+                    new SpaceVec3(logicalRoot.x(), logicalRoot.y(), logicalRoot.z()), ship, logicalRoot,
+                    toSpace, bodyVelocity);
             if (transferred) clearFrames(crew);
             return transferred;
         }
@@ -64,6 +67,9 @@ public final class PlanetTransitionService {
         SpaceEntityState.set(moved, reference);
         state.saveToPlayer(moved);
         clearFrame(moved);
+        moved.setDeltaMovement(new Vec3(bodyVelocity.x, bodyVelocity.y, bodyVelocity.z)
+                .scale(1.0 / AstronauticsDimensionTransfer.TICKS_PER_SECOND));
+        moved.connection.send(new ClientboundSetEntityMotionPacket(moved));
         return true;
     }
 
@@ -86,9 +92,10 @@ public final class PlanetTransitionService {
         Vec3 arrival = PlanetTransitions.arrivalReference(body, distance);
         Vec3 root = PlanetTransitions.arrivalRoot(arrival, reference, SpaceProjection.shipPosition(ship), toPlanet);
         ServerLevel space = ship.getLevel();
+        Vector3d addedVelocity = toPlanet.transform(PlanetTransitions.bodyVelocity(body, space)).negate();
         List<ServerPlayer> crew = crew(space, ship);
         boolean transferred = AstronauticsDimensionTransfer.transferShip(trigger, destination,
-                new SpaceVec3(root.x, root.y, root.z), ship, null, toPlanet);
+                new SpaceVec3(root.x, root.y, root.z), ship, null, toPlanet, addedVelocity);
         if (transferred) assignFrames(destination, crew, body, toPlanet);
         return transferred;
     }

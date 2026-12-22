@@ -2,6 +2,7 @@ package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3d;
@@ -83,6 +84,12 @@ public final class PlanetTransitions {
 
     public static SpacePosition bodyPosition(CelestialBodyData body, double timeDays) {
         return CelestialPositionResolver.resolvePosition(body.id(), SpaceCatalog.galaxies().values(), timeDays);
+    }
+
+    public static Vector3d bodyVelocity(CelestialBodyData body, Level level) {
+        if (!level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT)) return new Vector3d();
+        Vector3d velocity = CelestialPositionResolver.bodyVelocity(body.id(), level.getDayTime() / 24000.0);
+        return velocity == null || !velocity.isFinite() ? new Vector3d() : velocity;
     }
 
     public static SpacePosition exitReference(SpacePosition bodyPosition, CelestialBodyData body,
