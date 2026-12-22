@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 public final class SpaceGridDirectory extends SavedData {
     private static final String DATA_NAME = "astronautics_space_grids";
@@ -53,6 +54,10 @@ public final class SpaceGridDirectory extends SavedData {
 
     public SpaceGridAddress shipAddress(UUID shipId) {
         return shipAddresses.get(shipId);
+    }
+
+    void forEachShipAddress(BiConsumer<UUID, SpaceGridAddress> consumer) {
+        shipAddresses.forEach(consumer);
     }
 
     public SpaceGridAddress frameOwnerAddress(UUID shipId) {

@@ -1,18 +1,21 @@
 package com.encdata.astronautics.mixin;
 
-import com.encdata.astronautics.space.AsteroidManager;
-import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.AsteroidFields;
+import com.encdata.astronautics.space.AsteroidManager;
+import com.encdata.astronautics.space.OrbitingShips;
+import com.encdata.astronautics.space.SpaceConstants;
+import com.encdata.astronautics.space.SpaceProjection;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
-import com.encdata.astronautics.space.SpaceProjection;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import dev.ryanhcode.sable.sublevel.storage.holding.GlobalSavedSubLevelPointer;
 import dev.ryanhcode.sable.sublevel.storage.holding.SubLevelHoldingChunkMap;
-import net.minecraft.server.level.ServerPlayer;
+import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,6 +23,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Collection;
 import java.util.List;
@@ -70,7 +74,31 @@ public abstract class SpaceSubLevelHoldingChunkMapMixin {
     @Inject(method = "moveToUnloaded", at = @At("HEAD"), cancellable = true)
     private void astronautics$releaseAsteroidInsteadOfHolding(ServerSubLevel subLevel, ChunkPos pos,
                                                              CallbackInfo callback) {
-        if (AsteroidManager.releaseIfRock(subLevel)) callback.cancel();
+        if (AsteroidManager.releaseIfRock(subLevel)) {
+            callback.cancel();
+            return;
+        }
+
+        if (OrbitingShips.shouldKeepLoaded(subLevel)) {
+            callback.cancel();
+            return;
+        }
+
+        OrbitingShips.recordHoldingChunk(subLevel, pos);
+    }
+
+    @Inject(
+            method = "moveAndSaveSubLevel(Ldev/ryanhcode/sable/sublevel/ServerSubLevel;Ldev/ryanhcode/sable/sublevel/storage/serialization/SubLevelData;Ldev/ryanhcode/sable/sublevel/storage/holding/GlobalSavedSubLevelPointer;Lnet/minecraft/world/level/ChunkPos;)Ldev/ryanhcode/sable/sublevel/storage/holding/GlobalSavedSubLevelPointer;",
+            at = @At("RETURN"),
+            remap = false
+    )
+    private void astronautics$recordHoldingPointer(ServerSubLevel subLevel, SubLevelData data,
+                                                   GlobalSavedSubLevelPointer lastPointer, ChunkPos moveToChunk,
+                                                   CallbackInfoReturnable<GlobalSavedSubLevelPointer> callback) {
+        GlobalSavedSubLevelPointer pointer = callback.getReturnValue();
+        if (pointer != null) {
+            OrbitingShips.recordHoldingPointer(this.level, data.uuid(), pointer.chunkPos());
+        }
     }
 
     @Inject(method = "saveAll", at = @At("HEAD"))

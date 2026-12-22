@@ -117,6 +117,7 @@ public final class SpaceChunkLoading {
         for (ServerPlayer player : level.players()) state.track(player);
 
         if (level.getGameTime() % REFRESH_INTERVAL != 0) return;
+        OrbitingShips.tick(level);
         collect(level, state);
         apply(level, state);
     }
@@ -128,12 +129,16 @@ public final class SpaceChunkLoading {
 
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof ServerLevel level) STATES.remove(level);
+        if (event.getLevel() instanceof ServerLevel level) {
+            STATES.remove(level);
+            OrbitingShips.clear(level);
+        }
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         STATES.clear();
+        OrbitingShips.clear();
     }
 
     private static void collect(ServerLevel level, State state) {

@@ -6,6 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.HashMap;
@@ -19,6 +20,7 @@ public final class SpaceGridShipData extends SavedData {
             SpaceGridShipData::new, SpaceGridShipData::load);
 
     private final Map<UUID, SpaceGridShipState> ships = new HashMap<>();
+    private final Map<UUID, ChunkPos> holdingChunks = new HashMap<>();
 
     private SpaceGridShipData() {}
 
@@ -39,7 +41,20 @@ public final class SpaceGridShipData extends SavedData {
     }
 
     public void remove(UUID shipId) {
-        if (ships.remove(shipId) != null && !AsteroidFields.isRock(shipId)) setDirty();
+        boolean removed = ships.remove(shipId) != null;
+        removed |= holdingChunks.remove(shipId) != null;
+        if (removed && !AsteroidFields.isRock(shipId)) setDirty();
+    }
+
+    public ChunkPos holdingChunk(UUID shipId) {
+        return holdingChunks.get(shipId);
+    }
+
+    public void setHoldingChunk(UUID shipId, ChunkPos chunkPos) {
+        if (AsteroidFields.isRock(shipId)) return;
+        ChunkPos previous = holdingChunks.put(shipId, chunkPos);
+        if (chunkPos.equals(previous)) return;
+        setDirty();
     }
 
     @Override
@@ -69,6 +84,17 @@ public final class SpaceGridShipData extends SavedData {
             list.add(ship);
         }
         tag.put(SHIPS_KEY, list);
+
+        ListTag holdingChunks = new ListTag();
+        for (Map.Entry<UUID, ChunkPos> entry : this.holdingChunks.entrySet()) {
+            if (AsteroidFields.isRock(entry.getKey())) continue;
+            CompoundTag holdingChunk = new CompoundTag();
+            holdingChunk.put("id", NbtUtils.createUUID(entry.getKey()));
+            holdingChunk.putInt("x", entry.getValue().x);
+            holdingChunk.putInt("z", entry.getValue().z);
+            holdingChunks.add(holdingChunk);
+        }
+        tag.put("holding_chunks", holdingChunks);
         return tag;
     }
 
@@ -88,6 +114,16 @@ public final class SpaceGridShipData extends SavedData {
                 data.ships.putIfAbsent(id, state);
             } catch (RuntimeException exception) {
                 Astronautics.LOGGER.warn("Skipping broken space grid ship state entry {}", i, exception);
+            }
+        }
+        ListTag holdingChunks = tag.getList("holding_chunks", CompoundTag.TAG_COMPOUND);
+        for (int i = 0; i < holdingChunks.size(); i++) {
+            try {
+                CompoundTag holdingChunk = holdingChunks.getCompound(i);
+                data.holdingChunks.put(NbtUtils.loadUUID(holdingChunk.get("id")),
+                        new ChunkPos(holdingChunk.getInt("x"), holdingChunk.getInt("z")));
+            } catch (RuntimeException exception) {
+                Astronautics.LOGGER.warn("Skipping broken space grid holding chunk entry {}", i, exception);
             }
         }
         return data;
