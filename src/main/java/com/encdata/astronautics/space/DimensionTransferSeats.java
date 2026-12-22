@@ -42,7 +42,7 @@ final class DimensionTransferSeats {
     static void saveReconnectSeat(ServerPlayer player) {
         Entity vehicle = player.getVehicle();
         boolean astronauticsSeat = vehicle instanceof AstronauticsSeatEntity;
-        if (!SpaceConstants.isSpace(player.level())
+        if (!SpaceConstants.isSpace(player.level()) && !SpaceCatalog.isPlanetDimension(player.level().dimension())
                 || (!isCreateSeat(vehicle) && !astronauticsSeat)
                 || !(SpaceShipIntegration.containing(player) instanceof ServerSubLevel subLevel)) {
             player.getPersistentData().remove(RECONNECT_SEAT_KEY);
@@ -132,6 +132,24 @@ final class DimensionTransferSeats {
 
         sitOnExactCreateSeatBlock(player.serverLevel(), subLevel, seatPosition, player);
         player.getPersistentData().remove(RECONNECT_SEAT_KEY);
+    }
+
+    static void reseat(ServerPlayer player, ServerSubLevel ship) {
+        CompoundTag savedSeat = player.getPersistentData().getCompound(RECONNECT_SEAT_KEY);
+        player.getPersistentData().remove(RECONNECT_SEAT_KEY);
+        ServerLevel level = player.serverLevel();
+        if (savedSeat.hasUUID(SHIP_ID_KEY) && savedSeat.getUUID(SHIP_ID_KEY).equals(ship.getUniqueId())) {
+            BlockPos seat = DimensionTransferGeometry.destinationSeatPosition(ship, new BlockPos(
+                    savedSeat.getInt(SEAT_X_KEY), savedSeat.getInt(SEAT_Y_KEY), savedSeat.getInt(SEAT_Z_KEY)));
+            if (!savedSeat.getBoolean(ASTRONAUTICS_SEAT_KEY)) {
+                sitOnExactCreateSeatBlock(level, ship, seat, player);
+            } else if (Sable.HELPER.getContaining(level, seat) == ship && isSeatSurface(level, seat)) {
+                sitOnAstronauticsSeat(level, ship, seat, player);
+            }
+            if (player.isPassenger()) return;
+        }
+        BlockPos surface = supportBelow(level, ship, player);
+        if (surface != null) sitOnAstronauticsSeat(level, ship, surface, player);
     }
 
     private static void sitOnExactCreateSeatBlock(ServerLevel level, ServerSubLevel subLevel,

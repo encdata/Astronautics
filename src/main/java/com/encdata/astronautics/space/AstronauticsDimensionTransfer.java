@@ -34,6 +34,7 @@ import java.util.UUID;
 public final class AstronauticsDimensionTransfer {
     private static final Set<UUID> PENDING_PLAYER_TRANSFERS = new HashSet<>();
     private static final Set<UUID> TRANSFERRING_SHIPS = new HashSet<>();
+    public static final String CREW_SHIP_KEY = "astronautics_crew_ship";
     static final double TICKS_PER_SECOND = 20.0;
     private static boolean shuttingDown;
 
@@ -59,10 +60,24 @@ public final class AstronauticsDimensionTransfer {
 
     public static void savePlayerSeat(ServerPlayer player) {
         DimensionTransferSeats.saveReconnectSeat(player);
+        player.getPersistentData().remove(CREW_SHIP_KEY);
+        if (!SpaceCatalog.isPlanetDimension(player.level().dimension())
+                || !(SpaceShipIntegration.containing(player) instanceof ServerSubLevel ship)) return;
+        Vector3d local = ship.logicalPose().transformPositionInverse(JOMLConversion.toJOML(player.position()));
+        CompoundTag tag = new CompoundTag();
+        tag.putUUID("ship_id", ship.getUniqueId());
+        tag.putDouble("x", local.x);
+        tag.putDouble("y", local.y);
+        tag.putDouble("z", local.z);
+        player.getPersistentData().put(CREW_SHIP_KEY, tag);
     }
 
     public static void restorePlayerSeat(ServerPlayer player) {
         DimensionTransferSeats.restoreReconnectSeat(player);
+    }
+
+    public static void reseatPlayer(ServerPlayer player, ServerSubLevel ship) {
+        DimensionTransferSeats.reseat(player, ship);
     }
 
     public static UUID reconnectSeatShipId(ServerPlayer player) {

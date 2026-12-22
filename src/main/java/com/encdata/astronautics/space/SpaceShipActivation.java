@@ -83,6 +83,12 @@ public final class SpaceShipActivation {
         return storageIndexReady;
     }
 
+    public static boolean holdsShip(ServerLevel level, UUID id) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        return container != null && (container.getSubLevel(id) != null
+                || container.getHoldingChunkMap().getHoldingSubLevel(id) != null);
+    }
+
     public static ServerSubLevel findOrLoadShip(ServerLevel level, UUID id) {
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container == null) return null;
@@ -90,12 +96,20 @@ public final class SpaceShipActivation {
 
         SubLevelHoldingChunkMap holdingMap = container.getHoldingChunkMap();
         HoldingSubLevel held = holdingMap.getHoldingSubLevel(id);
-        if (held != null && held.pointer() != null) {
-            holdingMap.snatchAndLoad(held.pointer(), id);
+        if (held != null) {
+            GlobalSavedSubLevelPointer pointer = held.pointer();
+            for (SubLevelHoldingChunk chunk : ((SubLevelHoldingChunkMapAccessor) holdingMap)
+                    .astronautics$loadedHoldingChunks().values()) {
+                if (!holds(chunk, id)) continue;
+                pointer = new GlobalSavedSubLevelPointer(chunk.getChunkPos(),
+                        pointer == null ? 0 : pointer.storageIndex(), pointer == null ? 0 : pointer.subLevelIndex());
+                break;
+            }
+            if (pointer != null) holdingMap.snatchAndLoad(pointer, id);
             if (container.getSubLevel(id) instanceof ServerSubLevel ship && !ship.isRemoved()) return ship;
         }
 
-        StoredSubLevelScanner.StoredSubLevel stored = storedShipsById.get(id);
+        StoredSubLevelScanner.StoredSubLevel stored = SpaceConstants.isSpace(level) ? storedShipsById.get(id) : null;
         if (stored == null) return null;
 
         ChunkPos pointerChunk = new ChunkPos(stored.pointerChunkX(), stored.pointerChunkZ());

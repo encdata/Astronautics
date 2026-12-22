@@ -32,6 +32,7 @@ import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.mixinterface.player_freezing.PlayerFreezeExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -42,6 +43,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 public final class AstronauticsPlayerTickHandler {
@@ -67,6 +69,7 @@ public final class AstronauticsPlayerTickHandler {
         }
         PlotRecovery plotRecovery = recoverFromSablePlot(player, state);
         if (plotRecovery != PlotRecovery.NONE) return;
+        if (followDepartedShip(player, state)) return;
         AstronauticsDimensionTransfer.restorePlayerSeat(player);
         if (SpaceConstants.isSpace(level)) {
             var containing = SpaceShipIntegration.containing(player);
@@ -253,16 +256,15 @@ public final class AstronauticsPlayerTickHandler {
                 state.setSpacePosition(position);
                 state.saveToPlayer(shipPlayer);
                 SpaceGrids.set(shipPlayer, SpaceGrids.simulationGrid(ship.getLevel(), ship));
-                AstronauticsDimensionTransfer.restorePlayerSeat(shipPlayer);
+                if (reconnectShipId != null) AstronauticsDimensionTransfer.reseatPlayer(shipPlayer, ship);
                 return PlotRecovery.RECOVERED;
             }
+            if (plotShip == null && recoverOntoLandedShip(player, state, shipId)) return PlotRecovery.RECOVERED;
         }
 
         if (plotShip == null) {
-            double x = outsideGridBounds(player.getX()) ? 0.0 : player.getX();
-            double y = outsideGridBounds(player.getY()) ? 0.0 : player.getY();
-            double z = outsideGridBounds(player.getZ()) ? 0.0 : player.getZ();
-            SpacePosition position = SpacePosition.normalize(SpaceGridAddress.ORIGIN, x, y, z);
+            SpacePosition position = outsideLocalGrid ? state.spacePosition()
+                    : SpacePosition.normalize(SpaceGridAddress.ORIGIN, player.getX(), player.getY(), player.getZ());
             boolean rebased = SpaceGrids.isMainSpace(player.level())
                     && SpaceGrids.rebasePlayer(player, position.grid());
             ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
@@ -298,6 +300,62 @@ public final class AstronauticsPlayerTickHandler {
         SpaceEntityState.set(moved, fallbackPosition);
         AstronauticsDimensionTransfer.clearReconnectSeat(moved);
         return PlotRecovery.RECOVERED;
+    }
+
+    private static boolean followDepartedShip(ServerPlayer player, SpacePlayerState state) {
+        CompoundTag data = player.getPersistentData();
+        if (!data.contains(AstronauticsDimensionTransfer.CREW_SHIP_KEY)) return false;
+        CompoundTag saved = data.getCompound(AstronauticsDimensionTransfer.CREW_SHIP_KEY);
+        ServerLevel space = player.server.getLevel(SpaceConstants.SPACE_LEVEL);
+        if (space == null || !saved.hasUUID("ship_id")
+                || !SpaceCatalog.isPlanetDimension(player.level().dimension())
+                || SpaceShipActivation.holdsShip(player.serverLevel(), saved.getUUID("ship_id"))) {
+            data.remove(AstronauticsDimensionTransfer.CREW_SHIP_KEY);
+            return false;
+        }
+        if (!SpaceShipActivation.storageIndexReady()) return true;
+
+        data.remove(AstronauticsDimensionTransfer.CREW_SHIP_KEY);
+        UUID shipId = saved.getUUID("ship_id");
+        SpaceVec3 local = new SpaceVec3(saved.getDouble("x"), saved.getDouble("y"), saved.getDouble("z"));
+        state.setLocalPosition(local);
+        ServerSubLevel ship = SpaceShipActivation.findOrLoadShip(space, shipId);
+        if (ship == null) return recoverOntoLandedShip(player, state, shipId);
+
+        Vector3d target = ship.logicalPose().transformPosition(new Vector3d(local.x(), local.y(), local.z()));
+        Vec3 position = new Vec3(target.x, target.y, target.z);
+        ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(player, space, position);
+        if (moved == null) return false;
+        moved.setNoGravity(true);
+        SpacePosition logical = playerSpacePosition(moved, ship, SpaceProjection.shipPosition(ship), position);
+        SpaceEntityState.set(moved, logical);
+        state.setSpacePosition(logical);
+        state.setShipId(shipId);
+        state.setLocalPosition(local);
+        SpaceGrids.set(moved, SpaceGrids.simulationGrid(space, ship));
+        AstronauticsDimensionTransfer.reseatPlayer(moved, ship);
+        state.saveToPlayer(moved);
+        return true;
+    }
+
+    private static boolean recoverOntoLandedShip(ServerPlayer player, SpacePlayerState state, UUID shipId) {
+        for (CelestialBodyData body : SpaceCatalog.dimensionedBodies()) {
+            ServerLevel planet = player.server.getLevel(
+                    ResourceKey.create(Registries.DIMENSION, body.dimension().orElseThrow()));
+            ServerSubLevel ship = planet == null ? null : SpaceShipActivation.findOrLoadShip(planet, shipId);
+            if (ship == null) continue;
+            Vector3d target = ship.logicalPose().transformPosition(new Vector3d(state.localPosition().x(),
+                    state.localPosition().y(), state.localPosition().z()));
+            ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                    player, planet, new Vec3(target.x, target.y, target.z));
+            if (moved == null) return false;
+            moved.setNoGravity(false);
+            AstronauticsDimensionTransfer.reseatPlayer(moved, ship);
+            state.setShipId(shipId);
+            state.saveToPlayer(moved);
+            return true;
+        }
+        return false;
     }
 
     private static boolean outsideGridBounds(double coordinate) {
