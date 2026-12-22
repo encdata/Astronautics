@@ -4,6 +4,7 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.network.PlanetFrameSyncPayload;
 import dev.egg.dimensionalsable.SubLevelWarper;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -29,6 +30,11 @@ import java.util.List;
 public final class PlanetTransitionService {
     private static final String FRAME_KEY = "astronautics_planet_frame";
     private static final String DIMENSION_KEY = "dimension";
+    private static final double CLEARANCE_RANGE = 4096.0;
+    private static final double CLEARANCE_MARGIN = 8.0;
+    private static final int CLEARANCE_RINGS = 8;
+
+    private record Obstacle(Vector3d delta, double radius) {}
 
     private PlanetTransitionService() {}
 
@@ -44,13 +50,9 @@ public final class PlanetTransitionService {
                 AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks(), toSpace);
         Vector3d bodyVelocity = PlanetTransitions.bodyVelocity(body, player.level());
         if (ship != null) {
-            Vector3dc root = ship.logicalPose().position();
-            SpacePosition logicalRoot = PlanetTransitions.exitRoot(reference, player.position(),
-                    new Vec3(root.x(), root.y(), root.z()), toSpace);
             List<ServerPlayer> crew = crew(player.serverLevel(), ship);
             crew.add(player);
-            boolean transferred = AstronauticsDimensionTransfer.transferShip(player, spaceLevel,
-                    new SpaceVec3(logicalRoot.x(), logicalRoot.y(), logicalRoot.z()), ship, logicalRoot,
+            boolean transferred = ascendShip(player, spaceLevel, ship, reference, player.position(),
                     toSpace, bodyVelocity);
             if (transferred) clearFrames(crew);
             return transferred;
@@ -73,6 +75,76 @@ public final class PlanetTransitionService {
         return true;
     }
 
+    private static boolean ascendShip(ServerPlayer trigger, ServerLevel spaceLevel, ServerSubLevel ship,
+                                      SpacePosition reference, Vec3 planetReference, Quaterniondc toSpace,
+                                      Vector3dc bodyVelocity) {
+        Vector3dc root = ship.logicalPose().position();
+        SpacePosition exit = PlanetTransitions.exitRoot(reference, planetReference,
+                new Vec3(root.x(), root.y(), root.z()), toSpace);
+        List<Obstacle> obstacles = new ArrayList<>();
+        for (ServerSubLevel other : ships(spaceLevel)) {
+            Vector3d delta = new Vector3d();
+            if (exit.deltaWithin(SpaceProjection.shipPosition(other), CLEARANCE_RANGE, delta)) {
+                obstacles.add(new Obstacle(delta, radius(other)));
+            }
+        }
+        Vector3d shift = clearance(ship, obstacles, toSpace);
+        SpacePosition logicalRoot = exit.add(new SpaceVec3(shift.x, shift.y, shift.z));
+        return AstronauticsDimensionTransfer.transferShip(trigger, spaceLevel,
+                new SpaceVec3(logicalRoot.x(), logicalRoot.y(), logicalRoot.z()), ship, logicalRoot,
+                toSpace, bodyVelocity);
+    }
+
+    private static List<ServerSubLevel> ships(ServerLevel level) {
+        var container = SubLevelContainer.getContainer(level);
+        List<ServerSubLevel> ships = new ArrayList<>();
+        if (container == null) return ships;
+        for (var candidate : container.getAllSubLevels()) {
+            if (candidate instanceof ServerSubLevel ship && !ship.isRemoved() && !AsteroidFields.isRock(ship)) {
+                ships.add(ship);
+            }
+        }
+        return ships;
+    }
+
+    private static double radius(ServerSubLevel ship) {
+        var bounds = ship.getPlot().getBoundingBox();
+        Vector3dc center = ship.logicalPose().rotationPoint();
+        double x = Math.max(center.x() - bounds.minX(), bounds.maxX() + 1.0 - center.x());
+        double y = Math.max(center.y() - bounds.minY(), bounds.maxY() + 1.0 - center.y());
+        double z = Math.max(center.z() - bounds.minZ(), bounds.maxZ() + 1.0 - center.z());
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+
+    private static Vector3d clearance(ServerSubLevel ship, List<Obstacle> obstacles, Quaterniondc orientation) {
+        if (obstacles.isEmpty()) return new Vector3d();
+        double own = 0.0;
+        Vector3dc root = ship.logicalPose().position();
+        for (ServerSubLevel member : SubLevelWarper.getSubLevelGroup(ship)) {
+            own = Math.max(own, root.distance(member.logicalPose().position()) + radius(member));
+        }
+        double widest = 0.0;
+        for (Obstacle obstacle : obstacles) widest = Math.max(widest, obstacle.radius());
+        double step = own + widest + CLEARANCE_MARGIN;
+        for (int ring = 0; ring <= CLEARANCE_RINGS; ring++) {
+            int slots = Math.max(1, ring * 6);
+            for (int slot = 0; slot < slots; slot++) {
+                double angle = Math.PI * 2.0 * slot / slots;
+                Vector3d shift = orientation.transform(
+                        new Vector3d(Math.cos(angle) * ring * step, 0.0, Math.sin(angle) * ring * step));
+                boolean free = true;
+                for (Obstacle obstacle : obstacles) {
+                    if (shift.distance(obstacle.delta()) < own + obstacle.radius() + CLEARANCE_MARGIN) {
+                        free = false;
+                        break;
+                    }
+                }
+                if (free) return shift;
+            }
+        }
+        return new Vector3d();
+    }
+
     public static SpacePosition reference(ServerLevel space, ServerSubLevel ship) {
         List<ServerSubLevel> group = SubLevelWarper.getSubLevelGroup(ship);
         for (ServerPlayer player : space.players()) {
@@ -92,10 +164,17 @@ public final class PlanetTransitionService {
         Vec3 arrival = PlanetTransitions.arrivalReference(body, distance);
         Vec3 root = PlanetTransitions.arrivalRoot(arrival, reference, SpaceProjection.shipPosition(ship), toPlanet);
         ServerLevel space = ship.getLevel();
+        List<Obstacle> obstacles = new ArrayList<>();
+        for (ServerSubLevel other : ships(destination)) {
+            Vector3dc position = other.logicalPose().position();
+            Vector3d delta = new Vector3d(position.x() - root.x, position.y() - root.y, position.z() - root.z);
+            if (delta.length() <= CLEARANCE_RANGE) obstacles.add(new Obstacle(delta, radius(other)));
+        }
+        Vector3d shift = clearance(ship, obstacles, new Quaterniond());
         Vector3d addedVelocity = toPlanet.transform(PlanetTransitions.bodyVelocity(body, space)).negate();
         List<ServerPlayer> crew = crew(space, ship);
         boolean transferred = AstronauticsDimensionTransfer.transferShip(trigger, destination,
-                new SpaceVec3(root.x, root.y, root.z), ship, null, toPlanet, addedVelocity);
+                new SpaceVec3(root.x + shift.x, root.y, root.z + shift.z), ship, null, toPlanet, addedVelocity);
         if (transferred) assignFrames(destination, crew, body, toPlanet);
         return transferred;
     }
