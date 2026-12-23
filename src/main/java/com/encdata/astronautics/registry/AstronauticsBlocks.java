@@ -11,6 +11,10 @@ import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlock;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterBlock;
 import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleBlock;
 import com.encdata.astronautics.content.items.AstraComputerItem;
+import com.encdata.astronautics.content.items.CenterOfMassCoreItem;
+import com.encdata.astronautics.content.items.ThrusterBlockItem;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.ColorRGBA;
 import net.minecraft.util.valueproviders.ConstantInt;
 import net.minecraft.util.valueproviders.UniformInt;
@@ -41,7 +45,11 @@ public final class AstronauticsBlocks {
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));
 
-    public static final Supplier<Item> THRUSTER_ITEM = blockItem("thruster", THRUSTER);
+    public static final Supplier<Item> THRUSTER_ITEM = ITEMS.register("thruster", () ->
+            new ThrusterBlockItem(THRUSTER.get(), new Item.Properties(),
+                    Component.translatable("item.astronautics.thruster.description",
+                            Component.literal("push your ship").withStyle(ChatFormatting.GOLD),
+                            Component.literal("powered by redstone").withStyle(ChatFormatting.RED))));
 
     public static final Supplier<Block> STABILIZING_THRUSTER = BLOCKS.register("reaction_based_thruster", () ->
             new StabilizingThrusterBlock(BlockBehaviour.Properties.of()
@@ -50,8 +58,11 @@ public final class AstronauticsBlocks {
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));
 
-    public static final Supplier<Item> STABILIZING_THRUSTER_ITEM =
-            blockItem("reaction_based_thruster", STABILIZING_THRUSTER);
+    public static final Supplier<Item> STABILIZING_THRUSTER_ITEM = ITEMS.register("reaction_based_thruster", () ->
+            new ThrusterBlockItem(STABILIZING_THRUSTER.get(), new Item.Properties(),
+                    Component.translatable("item.astronautics.reaction_based_thruster.description",
+                            Component.literal("movement and rotation settings").withStyle(ChatFormatting.GOLD),
+                            Component.literal("powered by redstone").withStyle(ChatFormatting.RED))));
 
     public static final Supplier<Block> SHIP_COMPUTATION_MODULE = BLOCKS.register("ship_computation_module", () ->
             new ShipComputationModuleBlock(BlockBehaviour.Properties.of()
@@ -80,7 +91,8 @@ public final class AstronauticsBlocks {
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));
 
-    public static final Supplier<Item> CENTER_OF_MASS_CORE_ITEM = blockItem("center_of_mass_core", CENTER_OF_MASS_CORE);
+    public static final Supplier<Item> CENTER_OF_MASS_CORE_ITEM = ITEMS.register("center_of_mass_core", () ->
+            new CenterOfMassCoreItem(CENTER_OF_MASS_CORE.get(), new Item.Properties()));
 
     public static final Supplier<Block> OXYGEN_DISTRIBUTOR = BLOCKS.register("oxygen_distributor", () ->
             new AtmosphericControlUnitBlock(BlockBehaviour.Properties.of()
