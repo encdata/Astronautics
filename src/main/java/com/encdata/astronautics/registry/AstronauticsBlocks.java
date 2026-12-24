@@ -67,7 +67,11 @@ public final class AstronauticsBlocks {
     public static final Supplier<Block> SHIP_COMPUTATION_MODULE = BLOCKS.register("ship_computation_module", () ->
             new ShipComputationModuleBlock(BlockBehaviour.Properties.of()
                     .strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
-    public static final Supplier<Item> SHIP_COMPUTATION_MODULE_ITEM = blockItem("ship_computation_module", SHIP_COMPUTATION_MODULE);
+    public static final Supplier<Item> SHIP_COMPUTATION_MODULE_ITEM = ITEMS.register("ship_computation_module", () ->
+            new ThrusterBlockItem(SHIP_COMPUTATION_MODULE.get(), new Item.Properties(),
+                    Component.translatable("item.astronautics.ship_computation_module.description",
+                            Component.literal("Reaction Based Thrusters").withStyle(ChatFormatting.AQUA),
+                            Component.literal("A.S.T.R.A. Computer").withStyle(ChatFormatting.GOLD))));
 
     public static final Supplier<Block> ASTRA_COMPUTER = BLOCKS.register("astra_computer", () ->
             new AstraComputerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
@@ -82,7 +86,12 @@ public final class AstronauticsBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));
-    public static final Supplier<Item> NAVIGATION_TABLE_ITEM = blockItem("navigation_table", NAVIGATION_TABLE);
+    public static final Supplier<Item> NAVIGATION_TABLE_ITEM = ITEMS.register("navigation_table", () ->
+            new ThrusterBlockItem(NAVIGATION_TABLE.get(), new Item.Properties(),
+                    Component.translatable("item.astronautics.navigation_table.description",
+                            Component.literal("stars").withStyle(ChatFormatting.YELLOW),
+                            Component.literal("planets").withStyle(ChatFormatting.AQUA),
+                            Component.literal("moons").withStyle(ChatFormatting.GRAY))));
 
     public static final Supplier<Block> CENTER_OF_MASS_CORE = BLOCKS.register("center_of_mass_core", () ->
             new CenterOfMassCoreBlock(BlockBehaviour.Properties.of()
@@ -101,7 +110,11 @@ public final class AstronauticsBlocks {
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));
 
-    public static final Supplier<Item> OXYGEN_DISTRIBUTOR_ITEM = blockItem("oxygen_distributor", OXYGEN_DISTRIBUTOR);
+    public static final Supplier<Item> OXYGEN_DISTRIBUTOR_ITEM = ITEMS.register("oxygen_distributor", () ->
+            new ThrusterBlockItem(OXYGEN_DISTRIBUTOR.get(), new Item.Properties(),
+                    Component.translatable("item.astronautics.oxygen_distributor.description",
+                            Component.literal("kinetic power").withStyle(ChatFormatting.GOLD),
+                            Component.literal("oxygen").withStyle(ChatFormatting.AQUA))));
 
     public static final Supplier<Block> OXYGEN_COMPRESSOR = BLOCKS.register("oxygen_compressor", () ->
             new OxygenCompressorBlock(BlockBehaviour.Properties.of()
@@ -110,7 +123,11 @@ public final class AstronauticsBlocks {
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));
 
-    public static final Supplier<Item> OXYGEN_COMPRESSOR_ITEM = blockItem("oxygen_compressor", OXYGEN_COMPRESSOR);
+    public static final Supplier<Item> OXYGEN_COMPRESSOR_ITEM = ITEMS.register("oxygen_compressor", () ->
+            new ThrusterBlockItem(OXYGEN_COMPRESSOR.get(), new Item.Properties(),
+                    Component.translatable("item.astronautics.oxygen_compressor.description",
+                            Component.literal("kinetic power").withStyle(ChatFormatting.GOLD),
+                            Component.literal("oxygen").withStyle(ChatFormatting.AQUA))));
 
     public static final Supplier<Block> CO2_SCRUBBER = BLOCKS.register("co2_scrubber", () ->
             new CarbonDioxideScrubberBlock(BlockBehaviour.Properties.of()
@@ -119,7 +136,11 @@ public final class AstronauticsBlocks {
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));
 
-    public static final Supplier<Item> CO2_SCRUBBER_ITEM = blockItem("co2_scrubber", CO2_SCRUBBER);
+    public static final Supplier<Item> CO2_SCRUBBER_ITEM = ITEMS.register("co2_scrubber", () ->
+            new ThrusterBlockItem(CO2_SCRUBBER.get(), new Item.Properties(),
+                    Component.translatable("item.astronautics.co2_scrubber.description",
+                            Component.literal("kinetic power").withStyle(ChatFormatting.GOLD),
+                            Component.literal("CO2").withStyle(ChatFormatting.AQUA))));
 
     public static final Supplier<Block> LUNAR_SOIL = BLOCKS.register("lunar_soil", () ->
             new ColoredFallingBlock(new ColorRGBA(0x876B62), BlockBehaviour.Properties.ofFullCopy(Blocks.SAND)
