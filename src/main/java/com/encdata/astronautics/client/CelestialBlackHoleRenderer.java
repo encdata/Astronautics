@@ -19,6 +19,7 @@ import org.joml.Vector3f;
 public final class CelestialBlackHoleRenderer implements StellarObjectRenderer {
     private static final ResourceLocation SHADER = id("celestial_black_hole");
     private static final ResourceLocation TYPE = id("celestial_black_hole");
+    private static final ResourceLocation SHADOW_TYPE = id("celestial_black_hole_shadow");
     public static final CelestialBlackHoleRenderer INSTANCE = new CelestialBlackHoleRenderer();
 
     private CelestialBlackHoleRenderer() {}
@@ -35,7 +36,8 @@ public final class CelestialBlackHoleRenderer implements StellarObjectRenderer {
         if (CelestialBodyRenderer.projectedRadiusPixels(outer, distance) < 0.3f) return;
 
         RenderType renderType = VeilRenderType.get(TYPE);
-        if (renderType == null) return;
+        RenderType shadowType = VeilRenderType.get(SHADOW_TYPE);
+        if (renderType == null || shadowType == null) return;
         PoseStack poseStack = context.poseStack();
         poseStack.pushPose();
         poseStack.translate(relative.x(), relative.y(), relative.z());
@@ -62,9 +64,29 @@ public final class CelestialBlackHoleRenderer implements StellarObjectRenderer {
         CelestialShaderUniforms.setFloat(shader, "DiskOuter", outer);
         CelestialShaderUniforms.setFloat(shader, "DiskTilt", (float) Math.toRadians(data.tilt()));
         CelestialShaderUniforms.setFloat(shader, "DiskTemperature", (float) data.diskTemperature());
+        CelestialShaderUniforms.setFloat(shader, "Spin", (float) data.spin());
         CelestialShaderUniforms.setFloat(shader, "Time",
                 (float) (context.timeSeconds() * 40.0 / data.rotationPeriod()));
 
+        float shadowRadius = inner * 1.04f;
+        float projectedShadowRadius = CelestialBodyRenderer.projectedRadiusPixels(shadowRadius, distance);
+        int shadowSlices = projectedShadowRadius > 6.7f ? 128
+                : projectedShadowRadius > 2.5f ? 64
+                : projectedShadowRadius > 0.67f ? 32
+                : projectedShadowRadius > 0.17f ? 16 : 8;
+        int shadowRings = shadowSlices / 2;
+        CelestialShaderUniforms.setFloat(shader, "ShadowPass", 1.0f);
+        VertexConsumer shadowBuilder = source.getBuffer(shadowType);
+        for (CelestialMeshCache.SphereVertex vertex : CelestialMeshCache.sphereMesh(shadowSlices, shadowRings)) {
+            shadowBuilder.addVertex(poseStack.last(), vertex.x() * shadowRadius,
+                            vertex.y() * shadowRadius, vertex.z() * shadowRadius)
+                    .setUv(vertex.u(), vertex.v())
+                    .setColor(255, 255, 255, 255)
+                    .setNormal(vertex.x(), vertex.y(), vertex.z());
+        }
+        source.endBatch(shadowType);
+
+        CelestialShaderUniforms.setFloat(shader, "ShadowPass", 0.0f);
         VertexConsumer builder = source.getBuffer(renderType);
         CelestialVolumeMesh.emitCube(builder, poseStack.last(), outer * 1.15f);
         poseStack.popPose();

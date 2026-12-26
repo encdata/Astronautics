@@ -11,7 +11,8 @@ public final class BlackHoleStellarObjectType implements StellarObjectType<Black
             Codec.DOUBLE.optionalFieldOf("disk_outer", 14.0).forGetter(Data::diskOuter),
             Codec.DOUBLE.optionalFieldOf("tilt", 12.0).forGetter(Data::tilt),
             Codec.DOUBLE.optionalFieldOf("disk_temperature", 7000.0).forGetter(Data::diskTemperature),
-            Codec.DOUBLE.optionalFieldOf("rotation_period", 40.0).forGetter(Data::rotationPeriod)
+            Codec.DOUBLE.optionalFieldOf("rotation_period", 40.0).forGetter(Data::rotationPeriod),
+            Codec.DOUBLE.optionalFieldOf("spin", 0.6).forGetter(Data::spin)
     ).apply(instance, Data::new));
 
     private BlackHoleStellarObjectType() {}
@@ -32,13 +33,19 @@ public final class BlackHoleStellarObjectType implements StellarObjectType<Black
     }
 
     public record Data(double diskInner, double diskOuter, double tilt,
-                       double diskTemperature, double rotationPeriod) {
+                       double diskTemperature, double rotationPeriod, double spin) {
+        public Data(double diskInner, double diskOuter, double tilt,
+                    double diskTemperature, double rotationPeriod) {
+            this(diskInner, diskOuter, tilt, diskTemperature, rotationPeriod, 0.6);
+        }
+
         public Data {
             if (!Double.isFinite(diskInner) || diskInner < 1.05
                     || !Double.isFinite(diskOuter) || diskOuter <= diskInner
                     || !Double.isFinite(tilt)
                     || !Double.isFinite(diskTemperature) || diskTemperature < 0.0
-                    || !Double.isFinite(rotationPeriod) || rotationPeriod <= 0.0) {
+                    || !Double.isFinite(rotationPeriod) || rotationPeriod <= 0.0
+                    || !Double.isFinite(spin) || Math.abs(spin) > 0.999) {
                 throw new IllegalArgumentException("invalid black hole disk data");
             }
         }
