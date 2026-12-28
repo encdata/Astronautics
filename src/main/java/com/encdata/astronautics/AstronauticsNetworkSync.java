@@ -164,7 +164,8 @@ public final class AstronauticsNetworkSync {
                     if (context.player() instanceof ServerPlayer player
                             && player.containerMenu instanceof AstraComputerMenu menu
                             && menu.containerId == payload.menuId()) {
-                        menu.handleApplicationInput(player, payload.applicationId(), payload.action(), payload.input());
+                        menu.handleApplicationInput(player, payload.applicationId(), payload.action(),
+                                payload.input(), payload.sequence());
                     }
                 }));
         registrar.playToClient(

@@ -7,8 +7,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.UUID;
+
 public record AstraComputerApplicationPayload(int menuId, ResourceLocation applicationId,
-                                             CompoundTag state, boolean close, boolean snapshot)
+                                             CompoundTag state, boolean close, boolean snapshot,
+                                             UUID sourcePlayer, long inputSequence)
         implements CustomPacketPayload {
     public static final Type<AstraComputerApplicationPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "astra_computer_application"));
@@ -19,8 +22,17 @@ public record AstraComputerApplicationPayload(int menuId, ResourceLocation appli
                 buffer.writeNbt(payload.state());
                 buffer.writeBoolean(payload.close());
                 buffer.writeBoolean(payload.snapshot());
+                buffer.writeBoolean(payload.sourcePlayer() != null);
+                if (payload.sourcePlayer() != null) buffer.writeUUID(payload.sourcePlayer());
+                buffer.writeVarLong(payload.inputSequence());
             }, buffer -> new AstraComputerApplicationPayload(buffer.readVarInt(), buffer.readResourceLocation(),
-                    buffer.readNbt(), buffer.readBoolean(), buffer.readBoolean()));
+                    buffer.readNbt(), buffer.readBoolean(), buffer.readBoolean(),
+                    buffer.readBoolean() ? buffer.readUUID() : null, buffer.readVarLong()));
+
+    public AstraComputerApplicationPayload(int menuId, ResourceLocation applicationId,
+                                           CompoundTag state, boolean close, boolean snapshot) {
+        this(menuId, applicationId, state, close, snapshot, null, -1L);
+    }
 
     public AstraComputerApplicationPayload {
         state = state.copy();

@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 public final class AstraComputerMenu extends AbstractContainerMenu {
     private final Level level;
@@ -131,7 +132,7 @@ public final class AstraComputerMenu extends AbstractContainerMenu {
     }
 
     public void handleApplicationInput(ServerPlayer player, ResourceLocation requestedApplication,
-                                       String action, CompoundTag input) {
+                                       String action, CompoundTag input, long inputSequence) {
         if (player.containerMenu != this || !stillValid(player)
                 || !(level instanceof ServerLevel serverLevel)
                 || !(level.getBlockEntity(pos) instanceof AstraComputerBlockEntity computer)) return;
@@ -155,23 +156,35 @@ public final class AstraComputerMenu extends AbstractContainerMenu {
         computer.setChanged();
         if (result.close()) session.closeApplication();
         sendApplicationToViewers(serverLevel, applicationId, result.clientUpdate(), result.close(),
-                result.snapshot());
+                result.snapshot(), player.getUUID(), inputSequence);
     }
 
     private void sendApplicationToViewers(ServerLevel serverLevel, ResourceLocation applicationId,
                                           CompoundTag state, boolean close, boolean snapshot) {
+        sendApplicationToViewers(serverLevel, applicationId, state, close, snapshot, null, -1L);
+    }
+
+    private void sendApplicationToViewers(ServerLevel serverLevel, ResourceLocation applicationId,
+                                          CompoundTag state, boolean close, boolean snapshot,
+                                          UUID sourcePlayer, long inputSequence) {
         for (ServerPlayer viewer : serverLevel.players()) {
             if (viewer.containerMenu instanceof AstraComputerMenu menu
                     && menu.level == level && menu.pos.equals(pos) && menu.stillValid(viewer)) {
-                menu.sendApplication(viewer, applicationId, state, close, snapshot);
+                menu.sendApplication(viewer, applicationId, state, close, snapshot, sourcePlayer, inputSequence);
             }
         }
     }
 
     private void sendApplication(ServerPlayer player, ResourceLocation id, CompoundTag state,
                                  boolean close, boolean snapshot) {
+        sendApplication(player, id, state, close, snapshot, null, -1L);
+    }
+
+    private void sendApplication(ServerPlayer player, ResourceLocation id, CompoundTag state,
+                                 boolean close, boolean snapshot, UUID sourcePlayer, long inputSequence) {
         PacketDistributor.sendToPlayer(player,
-                new AstraComputerApplicationPayload(containerId, id, state, close, snapshot));
+                new AstraComputerApplicationPayload(containerId, id, state, close, snapshot,
+                        sourcePlayer, inputSequence));
     }
 
     private void sendStateToViewers(ServerLevel serverLevel, AstraComputerBlockEntity computer) {

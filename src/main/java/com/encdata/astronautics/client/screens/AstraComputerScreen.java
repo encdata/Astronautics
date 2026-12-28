@@ -19,6 +19,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
@@ -33,7 +34,17 @@ import java.util.Set;
 
 public final class AstraComputerScreen extends AbstractContainerScreen<AstraComputerMenu> {
     private static final int MAX_TERMINAL_LINES = 256;
-    private static final int VISIBLE_TERMINAL_LINES = 12;
+    private static final int MIN_WINDOW_WIDTH = 300;
+    private static final int MIN_WINDOW_HEIGHT = 220;
+    private static final int WINDOW_MARGIN = 24;
+    private static final int TERMINAL_TOP = 25;
+    private static final int TERMINAL_BOTTOM = 37;
+    private static final int SCROLLBAR_WIDTH = 8;
+    private static int rememberedWindowWidth;
+    private static int rememberedWindowHeight;
+    private static int rememberedWindowLeft;
+    private static int rememberedWindowTop;
+    private static boolean hasRememberedWindowPosition;
     private static final GuiTheme BLACK_SCREEN = GuiTheme.builder(GuiTheme.MINECRAFT)
             .outerBorder(0xFF303030)
             .windowFace(0xFF111111)
@@ -46,6 +57,7 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
             .build();
     private final List<String> terminalText = new ArrayList<>();
     private final List<FormattedCharSequence> wrappedText = new ArrayList<>();
+    private final List<String> wrappedPlainText = new ArrayList<>();
     private final List<String> commandHistory = new ArrayList<>();
     private EditBox commandInput;
     private AstraComputerApplicationClient applicationClient;
@@ -58,28 +70,72 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
     private boolean scriptHideDismissed;
     private List<Integer> lastScriptKeys = List.of();
     private int scriptInputHeartbeat;
+    private long nextApplicationInputSequence;
+    private String pendingInput = "";
+    private boolean resizing;
+    private double resizeStartX;
+    private double resizeStartY;
+    private int resizeStartWidth;
+    private int resizeStartHeight;
+    private boolean draggingWindow;
+    private double windowDragStartX;
+    private double windowDragStartY;
+    private int windowDragStartLeft;
+    private int windowDragStartTop;
+    private boolean draggingScrollbar;
+    private boolean selectingText;
+    private TextPosition selectionStart;
+    private TextPosition selectionEnd;
 
     public AstraComputerScreen(AstraComputerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageWidth = 256;
-        imageHeight = 166;
+        imageWidth = rememberedWindowWidth > 0 ? rememberedWindowWidth : 640;
+        imageHeight = rememberedWindowHeight > 0 ? rememberedWindowHeight : 400;
         terminalText.add(Component.translatable("gui.astronautics.astra_computer.welcome").getString());
         terminalText.add(Component.translatable("gui.astronautics.astra_computer.help_hint").getString());
     }
 
     @Override
     protected void init() {
+        int availableWidth = Math.max(1, width - WINDOW_MARGIN);
+        int availableHeight = Math.max(1, height - WINDOW_MARGIN);
+        int minimumWidth = Math.min(MIN_WINDOW_WIDTH, availableWidth);
+        int minimumHeight = Math.min(MIN_WINDOW_HEIGHT, availableHeight);
+        imageWidth = Math.clamp(imageWidth, minimumWidth, availableWidth);
+        imageHeight = Math.clamp(imageHeight, minimumHeight, availableHeight);
+        rememberedWindowWidth = imageWidth;
+        rememberedWindowHeight = imageHeight;
         super.init();
-        commandInput = new EditBox(font, leftPos + 11, topPos + 25, imageWidth - 22, 12, Component.empty());
+        int horizontalMargin = Math.min(WINDOW_MARGIN / 2, Math.max(0, (width - imageWidth) / 2));
+        int verticalMargin = Math.min(WINDOW_MARGIN / 2, Math.max(0, (height - imageHeight) / 2));
+        int defaultLeft = (width - imageWidth) / 2;
+        int defaultTop = (height - imageHeight) / 2;
+        leftPos = Math.clamp(hasRememberedWindowPosition ? rememberedWindowLeft : defaultLeft,
+                horizontalMargin, Math.max(horizontalMargin, width - imageWidth - horizontalMargin));
+        topPos = Math.clamp(hasRememberedWindowPosition ? rememberedWindowTop : defaultTop,
+                verticalMargin, Math.max(verticalMargin, height - imageHeight - verticalMargin));
+        rememberedWindowLeft = leftPos;
+        rememberedWindowTop = topPos;
+        hasRememberedWindowPosition = true;
+        commandInput = new EditBox(font, leftPos + 11, topPos + imageHeight - 27,
+                imageWidth - 34, 12, Component.empty());
         commandInput.setBordered(false);
         commandInput.setMaxLength(512);
         commandInput.setTextColor(BLACK_SCREEN.text());
+        commandInput.setValue(pendingInput);
+        pendingInput = "";
         addRenderableWidget(commandInput);
         setInitialFocus(commandInput);
-        if (applicationId != null) openApplicationClient();
+        if (applicationId != null && applicationClient == null) openApplicationClient();
         rebuildWrappedText();
         updateInputPosition();
         PacketDistributor.sendToServer(new AstraComputerStateRequestPayload(menu.containerId));
+    }
+
+    @Override
+    public void resize(Minecraft minecraft, int width, int height) {
+        pendingInput = commandInput == null ? pendingInput : commandInput.getValue();
+        super.resize(minecraft, width, height);
     }
 
     @Override
@@ -145,14 +201,19 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
             return;
         }
         graphics.drawString(font, title, 9, 8, BLACK_SCREEN.text(), false);
-        int visible = Math.min(VISIBLE_TERMINAL_LINES, wrappedText.size());
-        int start = Math.max(0, wrappedText.size() - visible - scrollOffset);
-        for (int line = 0; line < visible; line++) {
-            graphics.drawString(font, wrappedText.get(start + line), 11,
-                    25 + line * font.lineHeight, BLACK_SCREEN.text(), false);
+        int visible = visibleTerminalLines();
+        int start = firstVisibleLine();
+        for (int row = 0; row < visible; row++) {
+            int lineIndex = start + row;
+            if (lineIndex >= wrappedText.size()) break;
+            int lineY = TERMINAL_TOP + row * font.lineHeight;
+            drawSelection(graphics, lineIndex, lineY);
+            graphics.drawString(font, wrappedText.get(lineIndex), 11, lineY,
+                    isLineSelected(lineIndex) ? 0xFFFFFFFF : BLACK_SCREEN.text(), false);
         }
         graphics.drawString(font, Component.literal(promptText()), 11,
-                25 + visible * font.lineHeight, BLACK_SCREEN.text(), false);
+                imageHeight - 26, BLACK_SCREEN.text(), false);
+        drawScrollbar(graphics, visible);
     }
 
     @Override
@@ -174,13 +235,15 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
             return true;
         }
         if (scriptRunning && keyCode != GLFW.GLFW_KEY_ESCAPE) return true;
+        if (keyCode == GLFW.GLFW_KEY_C && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
+            String selection = selectedText();
+            if (!selection.isEmpty()) {
+                minecraft.keyboardHandler.setClipboard(selection);
+                return true;
+            }
+        }
         if (commandInput.isFocused()
                 && minecraft.options.keyInventory.isActiveAndMatches(InputConstants.getKey(keyCode, scanCode))) {
-            return true;
-        }
-        if (commandInput.isFocused() && keyCode == GLFW.GLFW_KEY_C
-                && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
-            commandInput.setValue("");
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
@@ -217,14 +280,74 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (hiddenForScript) return true;
-        return applicationClient != null && applicationClient.mouseClicked(mouseX, mouseY, button)
-                || super.mouseClicked(mouseX, mouseY, button);
+        if (applicationClient != null && applicationClient.mouseClicked(mouseX, mouseY, button)) return true;
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && isResizeHandle(mouseX, mouseY)) {
+            resizing = true;
+            resizeStartX = mouseX;
+            resizeStartY = mouseY;
+            resizeStartWidth = imageWidth;
+            resizeStartHeight = imageHeight;
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && isTitleBar(mouseX, mouseY)) {
+            draggingWindow = true;
+            windowDragStartX = mouseX;
+            windowDragStartY = mouseY;
+            windowDragStartLeft = leftPos;
+            windowDragStartTop = topPos;
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && inTerminalArea(mouseX, mouseY)) {
+            if (isScrollbarArea(mouseX, mouseY) && maxScrollOffset() > 0) {
+                draggingScrollbar = true;
+                scrollFromMouse(mouseY);
+                return true;
+            }
+            selectingText = true;
+            selectionStart = textPosition(mouseX, mouseY);
+            selectionEnd = selectionStart;
+            if (commandInput != null) commandInput.setFocused(false);
+            setFocused(null);
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (hiddenForScript) return true;
+        if (applicationClient != null && applicationClient.mouseReleased(mouseX, mouseY, button)) return true;
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            resizing = false;
+            draggingWindow = false;
+            draggingScrollbar = false;
+            selectingText = false;
+        }
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (hiddenForScript) return true;
+        if (applicationClient != null
+                && applicationClient.mouseDragged(mouseX, mouseY, button, dragX, dragY)) return true;
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && resizing) {
+            resizeWindow(mouseX, mouseY);
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingWindow) {
+            moveWindow(mouseX, mouseY);
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && draggingScrollbar) {
+            scrollFromMouse(mouseY);
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && selectingText) {
+            selectionEnd = textPosition(mouseX, mouseY);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
@@ -232,11 +355,10 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
         if (hiddenForScript) return true;
         if (applicationClient != null
                 && applicationClient.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
-        if (mouseX >= leftPos + 7 && mouseX < leftPos + imageWidth - 7
-                && mouseY >= topPos + 19 && mouseY < topPos + imageHeight - 28) {
-            scrollOffset = Math.clamp(scrollOffset + (int) Math.signum(scrollY),
-                    0, Math.max(0, wrappedText.size() - VISIBLE_TERMINAL_LINES));
-            updateInputPosition();
+        if (inTerminalArea(mouseX, mouseY)) {
+            int lines = Math.max(1, (int) Math.ceil(Math.abs(scrollY) * 3.0));
+            scrollOffset = Math.clamp(scrollOffset + (scrollY > 0.0 ? lines : -lines),
+                    0, maxScrollOffset());
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -258,8 +380,11 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
         }
         commandInput.setEditable(!scriptRunning);
         historyIndex = commandHistory.size();
+        boolean wasAtBottom = scrollOffset == 0;
         rebuildWrappedText();
-        scrollOffset = 0;
+        scrollOffset = wasAtBottom ? 0 : Math.clamp(scrollOffset, 0, maxScrollOffset());
+        selectionStart = null;
+        selectionEnd = null;
         updateInputPosition();
     }
 
@@ -312,13 +437,16 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
         applicationState = payload.state().copy();
         commandInput.visible = false;
         if (applicationClient == null || newApplication) openApplicationClient();
-        else applicationClient.update(applicationState.copy(), payload.snapshot());
+        else applicationClient.update(applicationState.copy(), payload.snapshot(),
+                payload.sourcePlayer(), payload.inputSequence());
     }
 
-    public void sendApplicationInput(String action, CompoundTag input) {
-        if (applicationId == null) return;
+    public long sendApplicationInput(String action, CompoundTag input) {
+        if (applicationId == null) return -1L;
+        long sequence = ++nextApplicationInputSequence;
         PacketDistributor.sendToServer(new AstraComputerApplicationInputPayload(
-                menu.containerId, applicationId, action, input));
+                menu.containerId, applicationId, action, input, sequence));
+        return sequence;
     }
 
     private void sendScriptInput(List<Integer> keys) {
@@ -363,10 +491,9 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
     }
 
     private void updateInputPosition() {
-        int visible = Math.min(VISIBLE_TERMINAL_LINES, wrappedText.size());
         int promptWidth = font.width(promptText());
-        commandInput.setX(leftPos + 11 + promptWidth);
-        commandInput.setY(topPos + 25 + visible * font.lineHeight);
+        commandInput.setX(Math.min(leftPos + imageWidth - 13, leftPos + 11 + promptWidth));
+        commandInput.setY(topPos + imageHeight - 27);
         commandInput.setWidth(Math.max(1, imageWidth - 22 - promptWidth));
     }
 
@@ -379,12 +506,167 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
 
     private void rebuildWrappedText() {
         wrappedText.clear();
-        int width = imageWidth - 22;
+        wrappedPlainText.clear();
+        int width = Math.max(1, imageWidth - 22 - SCROLLBAR_WIDTH);
         for (String line : terminalText) {
             List<FormattedCharSequence> wrapped = font.split(Component.literal(line.isEmpty() ? " " : line), width);
             wrappedText.addAll(wrapped);
+            for (FormattedCharSequence sequence : wrapped) wrappedPlainText.add(plainText(sequence));
         }
         if (commandInput != null) updateInputPosition();
+    }
+
+    private static String plainText(FormattedCharSequence sequence) {
+        StringBuilder output = new StringBuilder();
+        sequence.accept((index, style, codePoint) -> {
+            output.appendCodePoint(codePoint);
+            return true;
+        });
+        return output.toString();
+    }
+
+    private int visibleTerminalLines() {
+        return Math.max(1, (imageHeight - TERMINAL_TOP - TERMINAL_BOTTOM) / font.lineHeight);
+    }
+
+    private int maxScrollOffset() {
+        return Math.max(0, wrappedText.size() - visibleTerminalLines());
+    }
+
+    private int firstVisibleLine() {
+        return Math.max(0, wrappedText.size() - visibleTerminalLines() - scrollOffset);
+    }
+
+    private void drawSelection(GuiGraphics graphics, int lineIndex, int lineY) {
+        if (selectionStart == null || selectionEnd == null) return;
+        TextPosition start = selectionStart.compareTo(selectionEnd) <= 0 ? selectionStart : selectionEnd;
+        TextPosition end = selectionStart.compareTo(selectionEnd) <= 0 ? selectionEnd : selectionStart;
+        if (lineIndex < start.line() || lineIndex > end.line()) return;
+        String line = wrappedPlainText.get(lineIndex);
+        int startColumn = lineIndex == start.line() ? Math.min(start.column(), line.length()) : 0;
+        int endColumn = lineIndex == end.line() ? Math.min(end.column(), line.length()) : line.length();
+        if (endColumn <= startColumn) return;
+        int x = 11 + font.width(line.substring(0, startColumn));
+        int right = 11 + font.width(line.substring(0, endColumn));
+        graphics.fill(x, lineY, Math.max(x + 1, right), lineY + font.lineHeight, 0xFF315B78);
+    }
+
+    private boolean isLineSelected(int lineIndex) {
+        if (selectionStart == null || selectionEnd == null || selectionStart.equals(selectionEnd)) return false;
+        TextPosition start = selectionStart.compareTo(selectionEnd) <= 0 ? selectionStart : selectionEnd;
+        TextPosition end = selectionStart.compareTo(selectionEnd) <= 0 ? selectionEnd : selectionStart;
+        return lineIndex >= start.line() && lineIndex <= end.line();
+    }
+
+    private String selectedText() {
+        if (selectionStart == null || selectionEnd == null || selectionStart.equals(selectionEnd)) return "";
+        TextPosition start = selectionStart.compareTo(selectionEnd) <= 0 ? selectionStart : selectionEnd;
+        TextPosition end = selectionStart.compareTo(selectionEnd) <= 0 ? selectionEnd : selectionStart;
+        StringBuilder selected = new StringBuilder();
+        for (int lineIndex = start.line(); lineIndex <= end.line() && lineIndex < wrappedPlainText.size(); lineIndex++) {
+            if (!selected.isEmpty()) selected.append('\n');
+            String line = wrappedPlainText.get(lineIndex);
+            int from = lineIndex == start.line() ? Math.min(start.column(), line.length()) : 0;
+            int to = lineIndex == end.line() ? Math.min(end.column(), line.length()) : line.length();
+            selected.append(line, from, Math.max(from, to));
+        }
+        return selected.toString();
+    }
+
+    private TextPosition textPosition(double mouseX, double mouseY) {
+        int row = Math.clamp((int) ((mouseY - topPos - TERMINAL_TOP) / font.lineHeight),
+                0, visibleTerminalLines() - 1);
+        int lineIndex = Math.min(wrappedPlainText.size(), firstVisibleLine() + row);
+        if (lineIndex >= wrappedPlainText.size()) return new TextPosition(lineIndex, 0);
+        String line = wrappedPlainText.get(lineIndex);
+        double targetWidth = mouseX - leftPos - 11.0;
+        int offset = 0;
+        while (offset < line.length()) {
+            int next = Character.offsetByCodePoints(line, offset, 1);
+            if (font.width(line.substring(0, next)) > targetWidth) break;
+            offset = next;
+        }
+        return new TextPosition(lineIndex, offset);
+    }
+
+    private boolean inTerminalArea(double mouseX, double mouseY) {
+        return applicationClient == null && mouseX >= leftPos + 8 && mouseX < leftPos + imageWidth - 12
+                && mouseY >= topPos + TERMINAL_TOP
+                && mouseY < topPos + imageHeight - TERMINAL_BOTTOM;
+    }
+
+    private boolean isScrollbarArea(double mouseX, double mouseY) {
+        return mouseX >= leftPos + imageWidth - 19 && mouseX < leftPos + imageWidth - 8
+                && mouseY >= topPos + TERMINAL_TOP && mouseY < topPos + imageHeight - TERMINAL_BOTTOM;
+    }
+
+    private boolean isResizeHandle(double mouseX, double mouseY) {
+        return mouseX >= leftPos + imageWidth - 16 && mouseX < leftPos + imageWidth
+                && mouseY >= topPos + imageHeight - 16 && mouseY < topPos + imageHeight;
+    }
+
+    private boolean isTitleBar(double mouseX, double mouseY) {
+        return mouseX >= leftPos + 4 && mouseX < leftPos + imageWidth - 16
+                && mouseY >= topPos + 4 && mouseY < topPos + 19;
+    }
+
+    private void moveWindow(double mouseX, double mouseY) {
+        int horizontalMargin = Math.min(WINDOW_MARGIN / 2, Math.max(0, (width - imageWidth) / 2));
+        int verticalMargin = Math.min(WINDOW_MARGIN / 2, Math.max(0, (height - imageHeight) / 2));
+        leftPos = Math.clamp((int) Math.round(windowDragStartLeft + mouseX - windowDragStartX),
+                horizontalMargin, Math.max(horizontalMargin, width - imageWidth - horizontalMargin));
+        topPos = Math.clamp((int) Math.round(windowDragStartTop + mouseY - windowDragStartY),
+                verticalMargin, Math.max(verticalMargin, height - imageHeight - verticalMargin));
+        rememberedWindowLeft = leftPos;
+        rememberedWindowTop = topPos;
+        updateInputPosition();
+    }
+
+    private void resizeWindow(double mouseX, double mouseY) {
+        int maximumWidth = Math.max(1, width - WINDOW_MARGIN - leftPos);
+        int maximumHeight = Math.max(1, height - WINDOW_MARGIN - topPos);
+        imageWidth = Math.clamp((int) Math.round(resizeStartWidth + mouseX - resizeStartX),
+                Math.min(MIN_WINDOW_WIDTH, maximumWidth), maximumWidth);
+        imageHeight = Math.clamp((int) Math.round(resizeStartHeight + mouseY - resizeStartY),
+                Math.min(MIN_WINDOW_HEIGHT, maximumHeight), maximumHeight);
+        rememberedWindowWidth = imageWidth;
+        rememberedWindowHeight = imageHeight;
+        rebuildWrappedText();
+        scrollOffset = Math.clamp(scrollOffset, 0, maxScrollOffset());
+        updateInputPosition();
+    }
+
+    private void drawScrollbar(GuiGraphics graphics, int visibleLines) {
+        int maximum = maxScrollOffset();
+        if (maximum <= 0) return;
+        int trackY = TERMINAL_TOP;
+        int trackHeight = visibleLines * font.lineHeight;
+        int thumbHeight = Math.max(12, trackHeight * visibleLines / wrappedText.size());
+        int thumbTravel = Math.max(0, trackHeight - thumbHeight);
+        int thumbY = trackY + (maximum == 0 ? 0 : thumbTravel * scrollOffset / maximum);
+        int x = imageWidth - 16;
+        graphics.fill(x, trackY, x + 4, trackY + trackHeight, 0xFF292929);
+        graphics.fill(x, thumbY, x + 4, thumbY + thumbHeight, 0xFF747474);
+    }
+
+    private void scrollFromMouse(double mouseY) {
+        int visibleLines = visibleTerminalLines();
+        int trackHeight = visibleLines * font.lineHeight;
+        int thumbHeight = Math.max(12, trackHeight * visibleLines / Math.max(1, wrappedText.size()));
+        int thumbTravel = Math.max(0, trackHeight - thumbHeight);
+        if (thumbTravel == 0) return;
+        double trackStart = topPos + TERMINAL_TOP;
+        double progress = (mouseY - trackStart - thumbHeight * 0.5) / thumbTravel;
+        scrollOffset = Math.clamp((int) Math.round(Math.clamp(progress, 0.0, 1.0) * maxScrollOffset()),
+                0, maxScrollOffset());
+    }
+
+    private record TextPosition(int line, int column) implements Comparable<TextPosition> {
+        @Override
+        public int compareTo(TextPosition other) {
+            int lineOrder = Integer.compare(line, other.line);
+            return lineOrder == 0 ? Integer.compare(column, other.column) : lineOrder;
+        }
     }
 
     public Font applicationFont() {
