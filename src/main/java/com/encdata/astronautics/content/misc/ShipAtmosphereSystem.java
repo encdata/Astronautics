@@ -9,6 +9,7 @@ import com.encdata.astronautics.api.atmosphere.OxygenRoomState;
 import com.encdata.astronautics.content.items.SpaceSuitItem;
 import com.encdata.astronautics.registry.AstronauticsDamageSources;
 import com.encdata.astronautics.registry.client.AstronauticsParticles;
+import com.encdata.astronautics.space.SpaceGridAddress;
 import com.encdata.astronautics.space.SpaceGrids;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
@@ -30,6 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.joml.Vector3d;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,6 +64,10 @@ public final class ShipAtmosphereSystem {
     private static final Map<Level, Map<Long, List<Long>>> WORLD_UNITS_BY_CHUNK = new HashMap<>();
     private static final Map<Level, ShipAtmosphereScanner.ShipAtmosphere> WORLD_ATMOSPHERES = new HashMap<>();
     private static final Set<Level> DIRTY_WORLDS = new HashSet<>();
+    private static final Map<Level, RoomLookupIndex> ROOM_LOOKUP_INDEXES = new HashMap<>();
+    private static final BigInteger[] GRID_NEIGHBORS = {
+            BigInteger.ONE.negate(), BigInteger.ZERO, BigInteger.ONE
+    };
     private static LivingEntity cachedRoomEntity;
     private static Level cachedRoomLevel;
     private static int cachedRoomTick;
@@ -74,6 +80,8 @@ public final class ShipAtmosphereSystem {
     private record Link(ShipAtmosphereScanner.Compartment room, UUID otherShip, long otherPort) {}
 
     private record Docked(ServerSubLevel ship, Set<Long> ports, ShipAtmosphereScanner.ShipAtmosphere atmosphere) {}
+
+    private record RoomLookupIndex(long tick, Map<SpaceGridAddress, List<ServerSubLevel>> shipsByGrid) {}
 
     private ShipAtmosphereSystem() {}
 
@@ -88,6 +96,7 @@ public final class ShipAtmosphereSystem {
         WORLD_UNITS_BY_CHUNK.clear();
         WORLD_ATMOSPHERES.clear();
         DIRTY_WORLDS.clear();
+        ROOM_LOOKUP_INDEXES.clear();
         clearRoomLookupCache();
     }
 
@@ -100,6 +109,7 @@ public final class ShipAtmosphereSystem {
         UNITS.remove(id);
         DIRTY_SHIPS.remove(id);
         DOCK_TOPOLOGY_DIRTY = true;
+        ROOM_LOOKUP_INDEXES.remove(level);
         RoomAtmosphereData.get(level).remove(id.toString());
     }
 
@@ -114,6 +124,7 @@ public final class ShipAtmosphereSystem {
         if (previous == null || previous.unit() != unit || previous.subLevel() != subLevel) {
             DIRTY_SHIPS.add(id);
             DOCK_TOPOLOGY_DIRTY = true;
+            ROOM_LOOKUP_INDEXES.remove(subLevel.getLevel());
         }
     }
 
@@ -127,6 +138,7 @@ public final class ShipAtmosphereSystem {
             units.remove(key);
             DIRTY_SHIPS.add(entry.getKey());
             DOCK_TOPOLOGY_DIRTY = true;
+            ROOM_LOOKUP_INDEXES.remove(ref.subLevel().getLevel());
         }
 
         Level level = unit.getLevel();
@@ -180,6 +192,7 @@ public final class ShipAtmosphereSystem {
 
     public static void invalidateDockTopology() {
         DOCK_TOPOLOGY_DIRTY = true;
+        ROOM_LOOKUP_INDEXES.clear();
         clearRoomLookupCache();
     }
 
@@ -262,6 +275,7 @@ public final class ShipAtmosphereSystem {
         WORLD_UNITS_BY_CHUNK.remove(level);
         WORLD_ATMOSPHERES.remove(level);
         DIRTY_WORLDS.remove(level);
+        ROOM_LOOKUP_INDEXES.remove(level);
         if (cachedRoomLevel == level) clearRoomLookupCache();
     }
 
@@ -451,7 +465,9 @@ public final class ShipAtmosphereSystem {
                     : previous;
             ATMOSPHERES.put(id, atmosphere);
             for (ShipAtmosphereScanner.Compartment room : atmosphere.rooms()) {
-                updateShipCompartmentOxygen(room, refs, gameTime);
+                if (room.atmosphereUnits.isEmpty() && room.vents.isEmpty()) continue;
+                Level level = room.ship == null ? null : room.ship.getLevel();
+                updateCompartmentOxygen(room, refs, level, gameTime);
             }
         }
     }
@@ -491,7 +507,8 @@ public final class ShipAtmosphereSystem {
                 WORLD_ATMOSPHERES.put(level, atmosphere);
             }
             for (ShipAtmosphereScanner.Compartment room : atmosphere.rooms()) {
-                updateWorldCompartmentOxygen(room, units, level, gameTime);
+                if (room.atmosphereUnits.isEmpty() && room.vents.isEmpty()) continue;
+                updateCompartmentOxygen(room, units, level, gameTime);
             }
         }
     }
@@ -560,24 +577,8 @@ public final class ShipAtmosphereSystem {
         if (unitsByChunk.isEmpty()) WORLD_UNITS_BY_CHUNK.remove(level);
     }
 
-    private static void updateShipCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
-                                                    Map<Long, ShipAtmosphereScanner.UnitRef> refs,
-                                                    long gameTime) {
-        Level level = room.ship == null ? null : room.ship.getLevel();
-        updateCompartmentOxygen(room, position -> {
-            ShipAtmosphereScanner.UnitRef ref = refs.get(position);
-            return ref == null ? null : ref.unit();
-        }, level, gameTime);
-    }
-
-    private static void updateWorldCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
-                                                     Map<Long, AtmosphereUnit> distributors,
-                                                     Level level, long gameTime) {
-        updateCompartmentOxygen(room, distributors::get, level, gameTime);
-    }
-
     private static void updateCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
-                                                java.util.function.LongFunction<AtmosphereUnit> distributorAt,
+                                                Map<Long, ?> units,
                                                 Level level, long gameTime) {
         if (!room.sealed) {
             ventToVacuum(room, level, gameTime);
@@ -586,7 +587,9 @@ public final class ShipAtmosphereSystem {
         double required = Math.max(0.0, room.targetOxygenMoles() - room.oxygenMoles);
         for (long distributorPos : room.atmosphereUnits) {
             if (required <= 0.0) break;
-            AtmosphereUnit atmosphereUnit = distributorAt.apply(distributorPos);
+            Object unit = units.get(distributorPos);
+            AtmosphereUnit atmosphereUnit = unit instanceof ShipAtmosphereScanner.UnitRef ref
+                    ? ref.unit() : (AtmosphereUnit) unit;
             if (!(atmosphereUnit instanceof OxygenProvider distributor)) continue;
             if (distributor == null || !distributor.isPowered()) continue;
 
@@ -605,7 +608,9 @@ public final class ShipAtmosphereSystem {
             double targetCarbonDioxide = room.freeVolumeM3 * SCRUBBER_CO2_SETPOINT_PA
                     / (OxygenStorage.GAS_CONSTANT * OxygenStorage.ROOM_TEMPERATURE_K);
             for (long unitPos : room.atmosphereUnits) {
-                AtmosphereUnit atmosphereUnit = distributorAt.apply(unitPos);
+                Object unit = units.get(unitPos);
+                AtmosphereUnit atmosphereUnit = unit instanceof ShipAtmosphereScanner.UnitRef ref
+                        ? ref.unit() : (AtmosphereUnit) unit;
                 if (!(atmosphereUnit instanceof CarbonDioxideScrubber scrubber)
                         || !scrubber.isPowered()) continue;
                 double requested = Math.max(0.0, room.carbonDioxideMoles - targetCarbonDioxide);
@@ -906,31 +911,86 @@ public final class ShipAtmosphereSystem {
             if (room != null) return room;
         }
         if (SpaceConstants.isSpace(entity.level()) || direct != null) {
-            for (var entry : UNITS.entrySet()) {
-                if (direct != null && entry.getKey().equals(direct.getUniqueId())) continue;
-                ServerSubLevel ship = entry.getValue().values().iterator().next().subLevel();
-                if (ship.getLevel() != entity.level()) continue;
-                ShipAtmosphereScanner.Compartment room = roomAt(entity, ship);
-                if (room != null) return room;
-            }
-            for (var entry : DOCKED.entrySet()) {
-                if (direct != null && entry.getKey().equals(direct.getUniqueId())) continue;
-                ServerSubLevel ship = entry.getValue().ship();
-                if (ship.getLevel() != entity.level()) continue;
-                ShipAtmosphereScanner.Compartment room = roomAt(entity, ship);
-                if (room != null) return room;
+            if (entity.level() instanceof ServerLevel level && SpaceGrids.isMainSpace(level)) {
+                Map<SpaceGridAddress, List<ServerSubLevel>> shipsByGrid = roomLookupIndex(level).shipsByGrid();
+                if (!shipsByGrid.isEmpty()) {
+                    SpaceGridAddress entityGrid = SpaceGrids.frameOf(entity);
+                    for (BigInteger x : GRID_NEIGHBORS) {
+                        for (BigInteger y : GRID_NEIGHBORS) {
+                            for (BigInteger z : GRID_NEIGHBORS) {
+                                List<ServerSubLevel> candidates = shipsByGrid.get(entityGrid.offset(x, y, z));
+                                if (candidates == null) continue;
+                                for (ServerSubLevel ship : candidates) {
+                                    if (direct == ship) continue;
+                                    ShipAtmosphereScanner.Compartment room = roomAt(entity, ship);
+                                    if (room != null) return room;
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (var entry : UNITS.entrySet()) {
+                    if (direct != null && entry.getKey().equals(direct.getUniqueId())) continue;
+                    ServerSubLevel ship = entry.getValue().values().iterator().next().subLevel();
+                    if (ship.getLevel() != entity.level()) continue;
+                    ShipAtmosphereScanner.Compartment room = roomAt(entity, ship);
+                    if (room != null) return room;
+                }
+                for (var entry : DOCKED.entrySet()) {
+                    if (direct != null && entry.getKey().equals(direct.getUniqueId())) continue;
+                    ServerSubLevel ship = entry.getValue().ship();
+                    if (ship.getLevel() != entity.level()) continue;
+                    ShipAtmosphereScanner.Compartment room = roomAt(entity, ship);
+                    if (room != null) return room;
+                }
             }
         }
         ShipAtmosphereScanner.ShipAtmosphere worldAtmosphere = WORLD_ATMOSPHERES.get(entity.level());
         if (worldAtmosphere != null) {
-            double[] heights = {entity.getBbHeight() * 0.5, 0.0, entity.getEyeHeight()};
-            for (double height : heights) {
-                BlockPos pos = BlockPos.containing(entity.getX(), entity.getY() + height, entity.getZ());
-                ShipAtmosphereScanner.Compartment room = worldAtmosphere.roomAt(pos);
-                if (room != null) return room;
-            }
+            double x = entity.getX();
+            double y = entity.getY();
+            double z = entity.getZ();
+            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+            pos.set((int) Math.floor(x), (int) Math.floor(y + entity.getBbHeight() * 0.5), (int) Math.floor(z));
+            ShipAtmosphereScanner.Compartment room = worldAtmosphere.roomAt(pos);
+            if (room != null) return room;
+            pos.set((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+            room = worldAtmosphere.roomAt(pos);
+            if (room != null) return room;
+            pos.set((int) Math.floor(x), (int) Math.floor(y + entity.getEyeHeight()), (int) Math.floor(z));
+            room = worldAtmosphere.roomAt(pos);
+            if (room != null) return room;
         }
         return null;
+    }
+
+    private static RoomLookupIndex roomLookupIndex(ServerLevel level) {
+        long tick = level.getGameTime();
+        RoomLookupIndex cached = ROOM_LOOKUP_INDEXES.get(level);
+        if (cached != null && cached.tick() == tick) return cached;
+
+        Map<SpaceGridAddress, List<ServerSubLevel>> shipsByGrid = new HashMap<>();
+        Set<UUID> added = new HashSet<>();
+        for (Map<Long, ShipAtmosphereScanner.UnitRef> units : UNITS.values()) {
+            if (units.isEmpty()) continue;
+            ServerSubLevel ship = units.values().iterator().next().subLevel();
+            addRoomLookupShip(level, ship, added, shipsByGrid);
+        }
+        for (Docked docked : DOCKED.values()) {
+            addRoomLookupShip(level, docked.ship(), added, shipsByGrid);
+        }
+
+        RoomLookupIndex result = new RoomLookupIndex(tick, shipsByGrid);
+        ROOM_LOOKUP_INDEXES.put(level, result);
+        return result;
+    }
+
+    private static void addRoomLookupShip(ServerLevel level, ServerSubLevel ship, Set<UUID> added,
+                                          Map<SpaceGridAddress, List<ServerSubLevel>> shipsByGrid) {
+        if (ship.getLevel() != level || ship.isRemoved() || !added.add(ship.getUniqueId())) return;
+        SpaceGridAddress grid = SpaceGrids.shipGrid(level, ship);
+        shipsByGrid.computeIfAbsent(grid, ignored -> new ArrayList<>()).add(ship);
     }
 
     private static void clearRoomLookupCache() {
@@ -946,15 +1006,32 @@ public final class ShipAtmosphereSystem {
         if (atmosphere == null) return null;
         Vec3 offset = SpaceGrids.shipOffset(entity, subLevel);
         if (offset == null) return null;
-        double[] heights = {entity.getBbHeight() * 0.5, 0.0, entity.getEyeHeight()};
-        for (double height : heights) {
-            Vector3d localPosition = new Vector3d(entity.getX() + offset.x, entity.getY() + offset.y + height,
-                    entity.getZ() + offset.z);
-            subLevel.logicalPose().transformPositionInverse(localPosition);
-            ShipAtmosphereScanner.Compartment room = atmosphere.roomAt(
-                    BlockPos.containing(localPosition.x, localPosition.y, localPosition.z));
-            if (room != null) return room;
-        }
-        return null;
+        double entityX = entity.getX() + offset.x;
+        double entityY = entity.getY() + offset.y;
+        double entityZ = entity.getZ() + offset.z;
+        double halfHeight = entity.getBbHeight() * 0.5;
+        double eyeHeight = entity.getEyeHeight();
+        var pose = subLevel.logicalPose();
+        Vector3d localPosition = new Vector3d();
+        BlockPos.MutableBlockPos blockPosition = new BlockPos.MutableBlockPos();
+        localPosition.set(entityX, entityY + halfHeight, entityZ);
+        pose.transformPositionInverse(localPosition);
+        blockPosition.set((int) Math.floor(localPosition.x), (int) Math.floor(localPosition.y),
+                (int) Math.floor(localPosition.z));
+        ShipAtmosphereScanner.Compartment room = atmosphere.roomAt(blockPosition);
+        if (room != null) return room;
+
+        localPosition.set(entityX, entityY, entityZ);
+        pose.transformPositionInverse(localPosition);
+        blockPosition.set((int) Math.floor(localPosition.x), (int) Math.floor(localPosition.y),
+                (int) Math.floor(localPosition.z));
+        room = atmosphere.roomAt(blockPosition);
+        if (room != null) return room;
+
+        localPosition.set(entityX, entityY + eyeHeight, entityZ);
+        pose.transformPositionInverse(localPosition);
+        blockPosition.set((int) Math.floor(localPosition.x), (int) Math.floor(localPosition.y),
+                (int) Math.floor(localPosition.z));
+        return atmosphere.roomAt(blockPosition);
     }
 }

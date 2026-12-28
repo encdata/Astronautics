@@ -40,9 +40,7 @@ public final class SableSpacePhysicsBridge {
         double celestialTimeDays = (level.getDayTime() + physics.getPartialPhysicsTick()) / 24000.0;
         double gravityCorrection = 0.0;
         double stepRetention = 1.0;
-        var gravitySources = space
-                ? CelestialGravity.sourcesAtTime(celestialTimeDays)
-                : List.<CelestialGravity.GravitySource>of();
+        List<CelestialGravity.GravitySource> gravitySources = null;
         if (planet) {
             CelestialEnvironment environment = SpaceCatalog.environmentPropertiesForDimension(level.dimension());
             gravityCorrection = PlanetEnvironmentData.EARTH_GRAVITY - environment.gravity();
@@ -78,6 +76,7 @@ public final class SableSpacePhysicsBridge {
                         SpacePosition globalCenter = SpacePosition.normalize(
                                 SpaceGrids.shipGrid(level, subLevel),
                                 worldCenter.x, worldCenter.y, worldCenter.z);
+                    if (gravitySources == null) gravitySources = CelestialGravity.sourcesAtTime(celestialTimeDays);
                         Arrays.fill(scratch.worldGradient, 0.0);
                         scratch.worldAcceleration.zero();
                         for (CelestialGravity.GravitySource source : gravitySources) {

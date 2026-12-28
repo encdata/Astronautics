@@ -47,6 +47,15 @@ public final class CelestialRenderEvents {
     private static final CameraMatrices SAVED_CAMERA = new CameraMatrices();
     private static Level warmedShaderLevel;
     private static int warmedShaderIndex;
+    private static Entity orientationObserver;
+    private static Level orientationLevel;
+    private static long orientationGameTime = Long.MIN_VALUE;
+    private static int orientationPartialTick = Integer.MIN_VALUE;
+    private static long orientationCatalogRevision = Long.MIN_VALUE;
+    private static long orientationCometRevision = Long.MIN_VALUE;
+    private static double orientationObserverY = Double.NaN;
+    private static Quaternionf orientationPlanetFrame;
+    private static Quaternionf cachedSkyOrientation;
 
     private CelestialRenderEvents() {}
 
@@ -145,7 +154,7 @@ public final class CelestialRenderEvents {
                 new Matrix4f(cameraMatrices.getInverseProjectionMatrix()).mul(currentProjection));
         CelestialBodyRenderer.PIXELS_PER_RADIAN = Math.max(1.0f,
                 Math.abs(farProjection.m11()) * Minecraft.getInstance().getWindow().getHeight() * 0.5f);
-        Quaternionf skyOrientation = CelestialObserver.skyOrientation(observer);
+        Quaternionf skyOrientation = skyOrientation(observer, partialTick);
         CelestialLighting.setSkyOrientation(skyOrientation);
         CelestialBodyRenderer.CLIP_MATRIX.set(farProjection).mul(modelView).rotate(skyOrientation);
         CelestialBodyRenderer.VIEW_MATRIX.set(modelView);
@@ -188,6 +197,40 @@ public final class CelestialRenderEvents {
             gameRenderer.resetProjectionMatrix(originalProjection);
             cameraMatrices.restore(SAVED_CAMERA);
         }
+    }
+
+    private static Quaternionf skyOrientation(Entity observer, float partialTick) {
+        Level level = observer.level();
+        long gameTime = level.getGameTime();
+        int partialTickBits = Float.floatToIntBits(partialTick);
+        long catalogRevision = SpaceCatalog.revision();
+        long cometRevision = com.encdata.astronautics.space.CometManager.revision();
+        double observerY = observer.getY();
+        Quaternionf planetFrame = SpaceSkyClient.planetFrame(level);
+        if (cachedSkyOrientation == null || observer != orientationObserver || level != orientationLevel
+                || gameTime != orientationGameTime || partialTickBits != orientationPartialTick
+                || catalogRevision != orientationCatalogRevision || cometRevision != orientationCometRevision
+                || Double.doubleToLongBits(observerY) != Double.doubleToLongBits(orientationObserverY)
+                || !sameQuaternion(planetFrame, orientationPlanetFrame)) {
+            cachedSkyOrientation = CelestialObserver.skyOrientation(observer);
+            orientationObserver = observer;
+            orientationLevel = level;
+            orientationGameTime = gameTime;
+            orientationPartialTick = partialTickBits;
+            orientationCatalogRevision = catalogRevision;
+            orientationCometRevision = cometRevision;
+            orientationObserverY = observerY;
+            orientationPlanetFrame = planetFrame == null ? null : new Quaternionf(planetFrame);
+        }
+        return new Quaternionf(cachedSkyOrientation);
+    }
+
+    private static boolean sameQuaternion(Quaternionf first, Quaternionf second) {
+        if (first == null || second == null) return first == second;
+        return Float.floatToIntBits(first.x) == Float.floatToIntBits(second.x)
+                && Float.floatToIntBits(first.y) == Float.floatToIntBits(second.y)
+                && Float.floatToIntBits(first.z) == Float.floatToIntBits(second.z)
+                && Float.floatToIntBits(first.w) == Float.floatToIntBits(second.w);
     }
 
     private static boolean usesOrbitalOnlyCustomSky(Entity observer) {

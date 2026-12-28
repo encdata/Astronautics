@@ -964,18 +964,24 @@ public final class AsteroidClient {
             if (right.lengthSquared() < 1.0e-9) right.set(1.0, 0.0, 0.0);
             right.normalize();
             Vector3d up = new Vector3d(view).cross(right).normalize();
+            Vector3d p0 = new Vector3d();
+            Vector3d p1 = new Vector3d();
             for (int i = 0; i < COMA_SEGMENTS; i++) {
                 double a0 = Math.PI * 2.0 * i / COMA_SEGMENTS;
                 double a1 = Math.PI * 2.0 * (i + 1) / COMA_SEGMENTS;
-                Vector3d p0 = point(center, right, up, radius, a0);
-                Vector3d p1 = point(center, right, up, radius, a1);
+                point(p0, center, right, up, radius, a0);
+                point(p1, center, right, up, radius, a1);
                 quad(buffer, matrix, center, p0, p1, center, r, g, b, alpha, 0.0f, 0.0f, alpha);
             }
         }
 
-        private static Vector3d point(Vector3d center, Vector3d right, Vector3d up, double radius, double angle) {
-            return new Vector3d(center).add(new Vector3d(right).mul(Math.cos(angle) * radius))
-                    .add(new Vector3d(up).mul(Math.sin(angle) * radius));
+        private static void point(Vector3d result, Vector3d center, Vector3d right, Vector3d up,
+                                  double radius, double angle) {
+            double rightScale = Math.cos(angle) * radius;
+            double upScale = Math.sin(angle) * radius;
+            result.set(center.x + right.x * rightScale + up.x * upScale,
+                    center.y + right.y * rightScale + up.y * upScale,
+                    center.z + right.z * rightScale + up.z * upScale);
         }
 
         private static void quad(VertexConsumer buffer, Matrix4f matrix, Vector3d p0, Vector3d p1, Vector3d p2,

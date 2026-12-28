@@ -28,6 +28,7 @@ public final class BackgroundStarRenderer {
     private static long lastPass, worldStart, lastReport;
     private static double cpuMicros, gpuMicros;
     private static final boolean DEBUG = Boolean.getBoolean("astronautics.stars.debug");
+    private static final boolean NO_GLOW = Boolean.getBoolean("astronautics.stars.noGlow");
     private static final int COUNT = Math.clamp(Integer.getInteger("astronautics.stars.count", 9000), 2000, 9000);
 
     private BackgroundStarRenderer() {}
@@ -135,7 +136,7 @@ public final class BackgroundStarRenderer {
             shader.getUniformSafe("SkyRotation").setMatrix(skyRotation);
             shader.getUniformSafe("Viewport").setVector((float) Minecraft.getInstance().getWindow().getWidth(),
                     (float) Minecraft.getInstance().getWindow().getHeight());
-            shader.getUniformSafe("BrightGlow").setFloat(Boolean.getBoolean("astronautics.stars.noGlow") ? 0 : 1);
+            shader.getUniformSafe("BrightGlow").setFloat(NO_GLOW ? 0 : 1);
             AstronomicalVisibility.upload(shader, atmosphere, sunElevation, time);
             glDrawArraysInstanced(GL_TRIANGLES, 0, 6, COUNT);
             submitted = COUNT;

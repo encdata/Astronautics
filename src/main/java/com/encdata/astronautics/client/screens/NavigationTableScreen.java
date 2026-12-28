@@ -138,6 +138,7 @@ public final class NavigationTableScreen extends Screen {
     private double farPlane = 100.0;
     private double focalLength;
     private SpacePosition projectionOrigin;
+    private long galaxyMembershipRevision = Long.MIN_VALUE;
     private double dragTotal;
     private double playerMarkerX;
     private double playerMarkerY;
@@ -372,6 +373,12 @@ public final class NavigationTableScreen extends Screen {
         return project(node.renderPos());
     }
 
+    private double projectDepth(Node node, double yawCos, double yawSin, double pitchCos, double pitchSin) {
+        SpaceVec3 position = node.renderPos();
+        double z1 = -position.x() * yawSin + position.z() * yawCos;
+        return cameraDistance - (position.y() * pitchSin + z1 * pitchCos);
+    }
+
     private double[] project(SpaceVec3 p) {
         double[] r = rot(p.x(), p.y(), p.z());
         double depth = cameraDistance - r[2];
@@ -431,10 +438,18 @@ public final class NavigationTableScreen extends Screen {
         drawBelts(g);
         drawOrbits(g, focused, false);
 
+        double yawCos = Math.cos(yaw);
+        double yawSin = Math.sin(yaw);
+        double pitchCos = Math.cos(pitch);
+        double pitchSin = Math.sin(pitch);
+        double[] depths = new double[nodes.size()];
         List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < nodes.size(); i++) order.add(i);
-        order.sort(Comparator.comparingDouble(i -> project(nodes.get(i))[2]));
-        renderCelestialScene(g, order, currentWorldDays);
+        for (int i = 0; i < nodes.size(); i++) {
+            order.add(i);
+            depths[i] = projectDepth(nodes.get(i), yawCos, yawSin, pitchCos, pitchSin);
+        }
+        order.sort(Comparator.comparingDouble(i -> depths[i]));
+        renderCelestialScene(g, order, depths, currentWorldDays);
         for (int i : order) drawNodeMarker(g, i, nodes.get(i), focused);
         drawOrbits(g, focused, true);
 
@@ -445,15 +460,20 @@ public final class NavigationTableScreen extends Screen {
     }
 
     private void updateGalaxyLod() {
-        galaxyByBody.clear();
         compactGalaxyCenters.clear();
         compactGalaxyPositions.clear();
-        for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
-            for (GalaxyData.StarData star : galaxy.stars()) {
-                galaxyByBody.put(star.id(), galaxy.id());
-                mapGalaxyBodies(star.bodies(), galaxy.id());
+        long catalogRevision = SpaceCatalog.revision();
+        if (catalogRevision != galaxyMembershipRevision) {
+            galaxyByBody.clear();
+            for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
+                for (GalaxyData.StarData star : galaxy.stars()) {
+                    galaxyByBody.put(star.id(), galaxy.id());
+                    mapGalaxyBodies(star.bodies(), galaxy.id());
+                }
             }
-
+            galaxyMembershipRevision = catalogRevision;
+        }
+        for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
             double[] bounds = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
                     Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
             boolean everyObjectSubPixel = true;
@@ -709,7 +729,8 @@ public final class NavigationTableScreen extends Screen {
                 (int) Math.round(screen[1]) - 4, 8);
     }
 
-    private void renderCelestialScene(GuiGraphics graphics, List<Integer> order, double worldTimeDays) {
+    private void renderCelestialScene(GuiGraphics graphics, List<Integer> order, double[] depths,
+                                      double worldTimeDays) {
         graphics.flush();
         Matrix4f rotation = new Matrix4f().rotationX((float) pitch).rotateY((float) yaw);
         Matrix4f view = new Matrix4f(rotation);
@@ -747,25 +768,32 @@ public final class NavigationTableScreen extends Screen {
                     NavigationCelestialRenderer.registerBody(node.body(), node.renderPos(), node.renderScale());
                 }
             }
-            List<Integer> sceneOrder = new ArrayList<>(order);
-            sceneOrder.sort(Comparator.comparingDouble((Integer index) -> project(nodes.get(index))[2])
-                    .reversed());
-            for (int index : sceneOrder) {
-                Node node = nodes.get(index);
-                double depth = project(node)[2];
-                if (depth <= 0.05 || depth >= farPlane) continue;
-                RenderSystem.depthMask(true);
-                RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-                PoseStack poseStack = new PoseStack();
-                if (node.starData() != null) {
-                    NavigationCelestialRenderer.renderStar(poseStack, buffers, node.starData(), node.renderPos(),
-                            observerSpace, suns, cameraForward, (float) worldTimeDays * 1200.0f,
-                            worldTimeDays, node.renderScale());
-                } else {
-                    NavigationCelestialRenderer.renderBody(poseStack, buffers, node.body(), node.renderPos(),
-                            observerSpace, suns, worldTimeDays, node.renderScale());
+            int sceneEnd = order.size();
+            while (sceneEnd > 0) {
+                int sceneStart = sceneEnd - 1;
+                double depth = depths[order.get(sceneStart)];
+                while (sceneStart > 0
+                        && Double.compare(depths[order.get(sceneStart - 1)], depth) == 0) {
+                    sceneStart--;
                 }
-                buffers.endBatch();
+                for (int orderIndex = sceneStart; orderIndex < sceneEnd; orderIndex++) {
+                    int index = order.get(orderIndex);
+                    Node node = nodes.get(index);
+                    if (depth <= 0.05 || depth >= farPlane) continue;
+                    RenderSystem.depthMask(true);
+                    RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+                    PoseStack poseStack = new PoseStack();
+                    if (node.starData() != null) {
+                        NavigationCelestialRenderer.renderStar(poseStack, buffers, node.starData(), node.renderPos(),
+                                observerSpace, suns, cameraForward, (float) worldTimeDays * 1200.0f,
+                                worldTimeDays, node.renderScale());
+                    } else {
+                        NavigationCelestialRenderer.renderBody(poseStack, buffers, node.body(), node.renderPos(),
+                                observerSpace, suns, worldTimeDays, node.renderScale());
+                    }
+                    buffers.endBatch();
+                }
+                sceneEnd = sceneStart;
             }
             buffers.endBatch();
         } finally {

@@ -25,6 +25,10 @@ import org.joml.Vector3f;
 import java.util.List;
 
 final class CelestialAtmosphereRenderer {
+    private static final ResourceLocation ATMOSPHERE_TYPE = id("celestial_atmosphere");
+    private static final ResourceLocation ATMOSPHERE_INSIDE_TYPE = id("celestial_atmosphere_inside");
+    private static final ResourceLocation LOCAL_ATMOSPHERE_TYPE = id("local_atmosphere");
+    private static final ResourceLocation ATMOSPHERIC_SKY_TYPE = id("atmospheric_sky");
     private static final float LOCAL_PLANET_RADIUS = 80_000.0f;
     private static final int LOCAL_DOME_SLICES = 128;
     private static final int LOCAL_DOME_RINGS = 64;
@@ -35,12 +39,15 @@ final class CelestialAtmosphereRenderer {
                        SpaceVec3 observerSpace, List<SpaceVec3> suns, double renderScale) {
         var atmosphere = visual.atmosphere();
         if (!atmosphere.enabled() || position == null) return;
-        SpaceVec3 relative = position.subtract(observerSpace);
-        double distance = Math.sqrt(relative.x() * relative.x()
-                + relative.y() * relative.y() + relative.z() * relative.z());
+        double relativeX = position.x() - observerSpace.x();
+        double relativeY = position.y() - observerSpace.y();
+        double relativeZ = position.z() - observerSpace.z();
+        double distance = Math.sqrt(relativeX * relativeX + relativeY * relativeY + relativeZ * relativeZ);
         float shellRadius = (float) Math.max(1.0e-6,
                 radius + (atmosphere.radiusOffset() + 10.0) * renderScale);
         if (distance < 1.0e-5 || shellRadius / distance < 0.00002f) return;
+        float projectedRadius = CelestialBodyRenderer.projectedRadiusPixels(shellRadius, distance);
+        if (projectedRadius < 2.0f) return;
         var geometry = visual.geometry();
         float polarScale = (float) (1.0 - Math.clamp(geometry.oblateness(), 0.0, 0.5));
         Quaternionf orientation = new Quaternionf()
@@ -48,16 +55,14 @@ final class CelestialAtmosphereRenderer {
                 .rotateX((float) Math.toRadians(geometry.polePitch()))
                 .rotateZ((float) Math.toRadians(geometry.axialTilt()));
         Vector3f cameraLocal = orientation.transformInverse(new Vector3f(
-                (float) -relative.x(), (float) -relative.y(), (float) -relative.z()));
+                (float) -relativeX, (float) -relativeY, (float) -relativeZ));
         cameraLocal.y /= polarScale;
-        String renderType = cameraLocal.length() < shellRadius
-                ? "celestial_atmosphere_inside" : "celestial_atmosphere";
-        RenderType type = VeilRenderType.get(ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, renderType));
+        ResourceLocation renderType = cameraLocal.length() < shellRadius
+                ? ATMOSPHERE_INSIDE_TYPE : ATMOSPHERE_TYPE;
+        RenderType type = VeilRenderType.get(renderType);
         if (type == null) return;
         VertexConsumer builder = bufferSource.getBuffer(type);
-        if (CelestialBodyRenderer.projectedRadiusPixels(shellRadius, distance) < 2.0f) return;
 
-        float projectedRadius = CelestialBodyRenderer.projectedRadiusPixels(shellRadius, distance);
         int slices;
         int rings;
         if (projectedRadius > 64.0f) {
@@ -79,7 +84,7 @@ final class CelestialAtmosphereRenderer {
 
         int alpha = Math.clamp(Math.round(atmosphere.density() * 255.0f), 0, 255);
         poseStack.pushPose();
-        poseStack.translate(relative.x(), relative.y(), relative.z());
+        poseStack.translate(relativeX, relativeY, relativeZ);
         poseStack.mulPose(orientation);
         poseStack.scale(1.0f, polarScale, 1.0f);
         int color = atmosphere.color();
@@ -140,8 +145,7 @@ final class CelestialAtmosphereRenderer {
         CelestialLighting.SunSource sun = CelestialLighting.primarySun(body.get(), observer.level());
         if (sun == null) return;
 
-        RenderType type = VeilRenderType.get(
-                ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "local_atmosphere"));
+        RenderType type = VeilRenderType.get(LOCAL_ATMOSPHERE_TYPE);
         if (type == null) return;
 
         float opacity = Math.clamp(atmosphere.density() * strength, 0.0f, 1.0f);
@@ -166,7 +170,7 @@ final class CelestialAtmosphereRenderer {
         poseStack.popPose();
         if (bufferSource instanceof MultiBufferSource.BufferSource source) {
             ShaderProgram shader = VeilRenderSystem.setShader(
-                    ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "atmospheric_sky"));
+                    ATMOSPHERIC_SKY_TYPE);
             if (shader != null) {
                 Vector3f atmosphericSun = new Vector3f(sun.direction());
                 celestialOrientation.transform(atmosphericSun).normalize();
@@ -213,5 +217,9 @@ final class CelestialAtmosphereRenderer {
     private static Vector3f colorVector(int color) {
         return new Vector3f(((color >> 16) & 255) / 255.0f,
                 ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f);
+    }
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, path);
     }
 }

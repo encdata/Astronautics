@@ -33,11 +33,12 @@ public final class CelestialGravity {
 
         List<GravitySource> sources = new ArrayList<>();
         for (GalaxyData galaxy : galaxies.values()) {
-            Map<ResourceLocation, SpaceVec3> positions = CelestialPositionResolver.resolve(galaxy, timeDays);
+            double scaledTimeDays = timeDays * galaxy.timeScale();
             for (GalaxyData.StarData star : galaxy.stars()) {
-                addSource(sources, star.id(), positions.get(star.id()), star.radius(),
+                SpaceVec3 starPosition = galaxy.position().add(star.position());
+                addSource(sources, star.id(), starPosition, star.radius(),
                         star.mass(), star.gravityScale(), null, star);
-                addBodies(sources, star.bodies(), positions);
+                addBodies(sources, star.bodies(), starPosition, scaledTimeDays);
             }
         }
         List<GravitySource> result = List.copyOf(sources);
@@ -193,11 +194,12 @@ public final class CelestialGravity {
 
     private static void addBodies(List<GravitySource> sources,
                                   Iterable<CelestialBodyData> bodies,
-                                  Map<ResourceLocation, SpaceVec3> positions) {
+                                  SpaceVec3 parentPosition, double timeDays) {
         for (CelestialBodyData body : bodies) {
-            addSource(sources, body.id(), positions.get(body.id()), body.radius(),
+            SpaceVec3 bodyPosition = parentPosition.add(body.positionAt(timeDays));
+            addSource(sources, body.id(), bodyPosition, body.radius(),
                     body.mass(), body.gravityScale(), body);
-            addBodies(sources, body.bodies(), positions);
+            addBodies(sources, body.bodies(), bodyPosition, timeDays);
         }
     }
 

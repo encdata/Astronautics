@@ -16,11 +16,8 @@ import com.encdata.astronautics.space.SpaceGridAddress;
 import com.encdata.astronautics.space.SpaceVec3;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -29,13 +26,15 @@ import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11;
 
 final class CelestialBodyRenderer {
     static final Matrix4f CLIP_MATRIX = new Matrix4f();
     static final Matrix4f VIEW_MATRIX = new Matrix4f();
     static volatile float PIXELS_PER_RADIAN = 360.0f;
+    private static SortedDraw[] draws = new SortedDraw[0];
+    private static SortedDraw[] drawSortBuffer = new SortedDraw[0];
+    private static int drawCount;
 
     private CelestialBodyRenderer() {}
 
@@ -44,26 +43,30 @@ final class CelestialBodyRenderer {
         SpaceVec3 observerSpace = CelestialObserver.spacePosition(observer, camera, skyOrientation, partialTick);
         double timeDays = CelestialObserver.timeDays(observer.level());
         List<ResolvedGalaxy> resolvedGalaxies = CelestialGalaxyCache.resolve(timeDays);
-        if (SpaceConstants.isSpace(observer.level())) {
+        boolean projected = SpaceConstants.isSpace(observer.level());
+        if (projected) {
             SpaceGridAddress grid = SpaceGridClientState.received()
                     ? SpaceGridClientState.address() : SpaceGridAddress.ORIGIN;
             resolvedGalaxies = CelestialGalaxyCache.projectForObserver(resolvedGalaxies, grid,
                     observerSpace, observerSpace);
         }
-        List<SpaceVec3> suns = sunPositions(resolvedGalaxies);
-        CelestialLighting.clearFrame();
+        List<SpaceVec3> suns = CelestialGalaxyCache.sunPositions(resolvedGalaxies);
+        boolean registerScene = CelestialLighting.beginFrame(resolvedGalaxies,
+                projected ? CelestialGalaxyCache.projectedRevision() : 0L);
         float sunVisibility = applyGroundHaze(observer, observerSpace, resolvedGalaxies, partialTick);
-        for (ResolvedGalaxy resolved : resolvedGalaxies) {
-            GalaxyData galaxy = resolved.galaxy();
-            var positions = resolved.positions();
-            for (GalaxyData.StarData star : galaxy.stars()) {
-                SpaceVec3 starPosition = positions.get(star.id());
-                if (starPosition != null) {
-                    CelestialLighting.registerStar(starPosition, resolved.sourcePositions().get(star.id()),
-                            star, resolved.renderScale(star.id()));
+        if (registerScene) {
+            for (ResolvedGalaxy resolved : resolvedGalaxies) {
+                GalaxyData galaxy = resolved.galaxy();
+                var positions = resolved.positions();
+                for (GalaxyData.StarData star : galaxy.stars()) {
+                    SpaceVec3 starPosition = positions.get(star.id());
+                    if (starPosition != null) {
+                        CelestialLighting.registerStar(starPosition, resolved.sourcePositions().get(star.id()),
+                                star, resolved.renderScale(star.id()));
+                    }
+                    CelestialLighting.collectOcculters(star.bodies(), positions, resolved.sourcePositions(),
+                            resolved.renderScales(), CelestialBodyRenderer::isObserverBody);
                 }
-                CelestialLighting.collectOcculters(star.bodies(), positions, resolved.sourcePositions(),
-                        resolved.renderScales(), CelestialBodyRenderer::isObserverBody);
             }
         }
         if (!glowOnly) {
@@ -98,7 +101,7 @@ final class CelestialBodyRenderer {
         Vector3f cameraForward = new Vector3f((float) camera.getLookVector().x,
                 (float) camera.getLookVector().y, (float) camera.getLookVector().z);
         new Quaternionf(skyOrientation).conjugate().transform(cameraForward).normalize();
-        List<SortedDraw> draws = new ArrayList<>();
+        drawCount = 0;
         for (ResolvedGalaxy resolved : resolvedGalaxies) {
             GalaxyData galaxy = resolved.galaxy();
             var positions = resolved.positions();
@@ -107,40 +110,129 @@ final class CelestialBodyRenderer {
                 if (starPosition != null) {
                     SpaceVec3 sourcePosition = resolved.sourcePositions().get(star.id());
                     double starScale = resolved.renderScale(star.id());
-                    draws.add(new SortedDraw(distance(sourcePosition, observerUniverse), () -> {
-                        renderAtmosphereBody(poseStack, bufferSource, starPosition, star.radius(),
-                                star.visual(), observerSpace, suns, starScale);
-                        flushCelestialBuffers(bufferSource);
-                        renderStar(poseStack, bufferSource, star, starPosition, observerSpace,
-                                observer, skyOrientation, cameraForward, timeSeconds, starScale, suns, timeDays);
-                    }));
+                    addDraw(distance(sourcePosition, observerUniverse), star, null,
+                            starPosition, starScale, false);
                 }
-                java.util.function.Consumer<CelestialBodyData> drawBody = body -> {
-                    if (isObserverBody(body)) return;
-                    SpaceVec3 position = positions.get(body.id());
-                    if (position == null) return;
-                    SpaceVec3 sourcePosition = resolved.sourcePositions().get(body.id());
-                    double bodyScale = resolved.renderScales().getOrDefault(body.id(), 1.0);
-                    draws.add(new SortedDraw(distance(sourcePosition, observerUniverse), () -> {
-                        renderBody(new CelestialBodyRenderContext(poseStack, bufferSource, body,
-                                position, observerSpace, suns, timeDays, bodyScale,
-                                CelestialBodyRenderContext.RenderView.SKY));
-                        flushCelestialBuffers(bufferSource);
-                    }));
-                };
-                forEachCelestialBody(star.bodies(), drawBody);
-                com.encdata.astronautics.space.CometManager.visitorsOf(star.id()).forEach(drawBody);
+                addBodyDraws(star.bodies(), resolved, observerUniverse, observerSpace);
+                addBodyDraws(
+                        com.encdata.astronautics.space.CometManager.visitorsOf(star.id()),
+                        resolved, observerUniverse, observerSpace);
             }
         }
-        draws.sort(Comparator.comparingDouble(SortedDraw::distance).reversed());
-        for (SortedDraw draw : draws) {
-            clearDepth();
-            draw.render().run();
-            flushCelestialBuffers(bufferSource);
+        sortDraws(drawCount);
+        try {
+            for (int index = 0; index < drawCount; index++) {
+                SortedDraw draw = draws[index];
+                clearDepth();
+                if (draw.star != null) {
+                    GalaxyData.StarData star = draw.star;
+                    renderAtmosphereBody(poseStack, bufferSource, draw.position, star.radius(),
+                            star.visual(), observerSpace, suns, draw.scale);
+                    flushCelestialBuffers(bufferSource);
+                    renderStar(poseStack, bufferSource, star, draw.position, observerSpace,
+                            observer, skyOrientation, cameraForward, timeSeconds, draw.scale, suns, timeDays);
+                } else {
+                    renderBody(new CelestialBodyRenderContext(poseStack, bufferSource, draw.body,
+                            draw.position, observerSpace, suns, timeDays, draw.scale,
+                            CelestialBodyRenderContext.RenderView.SKY), draw.defaultBodyVisible);
+                }
+                flushCelestialBuffers(bufferSource);
+            }
+        } finally {
+            for (int index = 0; index < drawCount; index++) draws[index].clear();
         }
     }
 
-    private record SortedDraw(double distance, Runnable render) {}
+    private static void addBodyDraws(Iterable<CelestialBodyData> bodies,
+                                     ResolvedGalaxy resolved, SpaceVec3 observerUniverse,
+                                     SpaceVec3 observerSpace) {
+        for (CelestialBodyData body : bodies) {
+            if (!isObserverBody(body)) {
+                SpaceVec3 position = resolved.positions().get(body.id());
+                if (position != null) {
+                    SpaceVec3 sourcePosition = resolved.sourcePositions().get(body.id());
+                    double bodyScale = resolved.renderScales().getOrDefault(body.id(), 1.0);
+                    boolean defaultRenderer = AstronauticsClientApi.celestialBodyRenderer(body.typeId()) == null;
+                    boolean defaultBodyVisible = defaultRenderer && isPlanetVisible(position,
+                            body.radius() * bodyScale, body.visual(), observerSpace, bodyScale);
+                    if (!defaultRenderer || defaultBodyVisible) {
+                        addDraw(distance(sourcePosition, observerUniverse), null, body,
+                                position, bodyScale, defaultBodyVisible);
+                    }
+                }
+            }
+            addBodyDraws(body.bodies(), resolved, observerUniverse, observerSpace);
+        }
+    }
+
+    private static void addDraw(double distance, GalaxyData.StarData star, CelestialBodyData body,
+                                SpaceVec3 position, double scale, boolean defaultBodyVisible) {
+        ensureDrawCapacity(drawCount + 1);
+        draws[drawCount++].set(distance, star, body, position, scale, defaultBodyVisible);
+    }
+
+    private static void ensureDrawCapacity(int required) {
+        if (draws.length >= required) return;
+        int oldCapacity = draws.length;
+        int capacity = Math.max(required, Math.max(16, oldCapacity * 2));
+        SortedDraw[] expanded = new SortedDraw[capacity];
+        System.arraycopy(draws, 0, expanded, 0, oldCapacity);
+        for (int index = oldCapacity; index < capacity; index++) expanded[index] = new SortedDraw();
+        draws = expanded;
+        drawSortBuffer = new SortedDraw[capacity];
+    }
+
+    private static void sortDraws(int count) {
+        SortedDraw[] source = draws;
+        SortedDraw[] destination = drawSortBuffer;
+        for (int width = 1; width < count; width = width > count / 2 ? count : width * 2) {
+            for (int start = 0; start < count; start += width * 2) {
+                int middle = Math.min(start + width, count);
+                int end = Math.min(start + width * 2, count);
+                int left = start;
+                int right = middle;
+                int output = start;
+                while (left < middle && right < end) {
+                    if (Double.compare(source[left].distance, source[right].distance) >= 0) {
+                        destination[output++] = source[left++];
+                    } else {
+                        destination[output++] = source[right++];
+                    }
+                }
+                while (left < middle) destination[output++] = source[left++];
+                while (right < end) destination[output++] = source[right++];
+            }
+            SortedDraw[] swap = source;
+            source = destination;
+            destination = swap;
+        }
+        if (source != draws) System.arraycopy(source, 0, draws, 0, count);
+    }
+
+    private static final class SortedDraw {
+        private double distance;
+        private GalaxyData.StarData star;
+        private CelestialBodyData body;
+        private SpaceVec3 position;
+        private double scale;
+        private boolean defaultBodyVisible;
+
+        private void set(double distance, GalaxyData.StarData star, CelestialBodyData body,
+                         SpaceVec3 position, double scale, boolean defaultBodyVisible) {
+            this.distance = distance;
+            this.star = star;
+            this.body = body;
+            this.position = position;
+            this.scale = scale;
+            this.defaultBodyVisible = defaultBodyVisible;
+        }
+
+        private void clear() {
+            star = null;
+            body = null;
+            position = null;
+        }
+    }
 
     private static double distance(SpaceVec3 position, SpaceVec3 observerSpace) {
         if (position == null) return Double.NEGATIVE_INFINITY;
@@ -217,12 +309,6 @@ final class CelestialBodyRenderer {
         return 1.0f - CelestialLighting.groundHaze();
     }
 
-    private static List<SpaceVec3> sunPositions(List<ResolvedGalaxy> galaxies) {
-        return galaxies.stream().flatMap(resolved -> resolved.galaxy().stars().stream()
-                        .map(star -> resolved.positions().get(star.id())))
-                .filter(java.util.Objects::nonNull).toList();
-    }
-
     private static void flushCelestialBuffers(MultiBufferSource bufferSource) {
         if (bufferSource instanceof MultiBufferSource.BufferSource source) {
             source.endBatch();
@@ -242,7 +328,7 @@ final class CelestialBodyRenderer {
                                          Map<ResourceLocation, SpaceVec3> positions,
                                          Map<ResourceLocation, Double> scales,
                                          SpaceVec3 observerSpace, List<SpaceVec3> suns, double timeDays) {
-        forEachCelestialBody(bodies, body -> {
+        for (CelestialBodyData body : bodies) {
             if (!isObserverBody(body)) {
                 SpaceVec3 position = positions.get(body.id());
                 if (position != null) {
@@ -252,14 +338,8 @@ final class CelestialBodyRenderer {
                             CelestialBodyRenderContext.RenderView.SKY));
                 }
             }
-        });
-    }
-
-    private static void forEachCelestialBody(
-            Iterable<CelestialBodyData> bodies, Consumer<CelestialBodyData> action) {
-        for (var body : bodies) {
-            action.accept(body);
-            forEachCelestialBody(body.bodies(), action);
+            renderGlowBodies(poseStack, bufferSource, body.bodies(), positions, scales,
+                    observerSpace, suns, timeDays);
         }
     }
 
@@ -267,27 +347,45 @@ final class CelestialBodyRenderer {
                                              SpaceVec3 position, double radius,
                                              CelestialVisualData visual,
                                              SpaceVec3 observerSpace, List<SpaceVec3> suns, double scale) {
+        renderAtmosphereBody(poseStack, bufferSource, position, radius, visual, observerSpace, suns, scale,
+                false, false);
+    }
+
+    private static void renderAtmosphereBody(PoseStack poseStack, MultiBufferSource bufferSource,
+                                             SpaceVec3 position, double radius,
+                                             CelestialVisualData visual,
+                                             SpaceVec3 observerSpace, List<SpaceVec3> suns, double scale,
+                                             boolean visibilityKnown, boolean visible) {
         radius *= scale;
         if (!visual.atmosphere().enabled()
-                || !isPlanetVisible(position, radius, visual, observerSpace, scale)) return;
+                || !(visibilityKnown ? visible : isPlanetVisible(position, radius, visual, observerSpace, scale))) return;
         CelestialAtmosphereRenderer.render(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, scale);
     }
 
     static void renderBody(CelestialBodyRenderContext context) {
+        renderBody(context, false);
+    }
+
+    private static void renderBody(CelestialBodyRenderContext context, boolean defaultBodyVisible) {
         var renderer = AstronauticsClientApi.celestialBodyRenderer(context.body().typeId());
+        boolean visible = false;
         if (renderer != null) {
             renderer.render(context);
             if (context.renderView() == CelestialBodyRenderContext.RenderView.NAVIGATION) {
                 if (!renderer.renderGlow(context)) renderDefaultGlow(context);
             }
         } else {
-            renderDefaultBody(context);
+            visible = defaultBodyVisible || isPlanetVisible(context.position(),
+                    context.body().radius() * context.renderScale(), context.body().visual(),
+                    context.observerPosition(), context.renderScale());
+            if (visible) renderDefaultBody(context);
         }
         if (context.bufferSource() instanceof MultiBufferSource.BufferSource source) source.endBatch();
         CelestialVisualData visual = context.body().visual();
         renderAtmosphereBody(context.poseStack(), context.bufferSource(), context.position(),
-                context.body().radius(), visual, context.observerPosition(), context.suns(), context.renderScale());
+                context.body().radius(), visual, context.observerPosition(), context.suns(), context.renderScale(),
+                renderer == null, visible);
     }
 
     private static void renderGlowBody(CelestialBodyRenderContext context) {
@@ -318,7 +416,6 @@ final class CelestialBodyRenderer {
         double timeDays = context.timeDays();
         double scale = context.renderScale();
         radius *= scale;
-        if (!isPlanetVisible(position, radius, visual, observerSpace, scale)) return;
         CelestialFeatureRenderer.renderRings(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, timeDays, false, scale, context.body().mass(), context.body().radius(),
                 context.body().environment().gravity());
@@ -359,31 +456,43 @@ final class CelestialBodyRenderer {
                 + relative.y() * relative.y() + relative.z() * relative.z();
         if (distanceSquared <= bound * bound) return true;
 
-        float b = (float) bound;
-        float minX = Float.POSITIVE_INFINITY;
-        float maxX = Float.NEGATIVE_INFINITY;
-        float minY = Float.POSITIVE_INFINITY;
-        float maxY = Float.NEGATIVE_INFINITY;
-        for (int sx = -1; sx <= 1; sx += 2) {
-            for (int sy = -1; sy <= 1; sy += 2) {
-                for (int sz = -1; sz <= 1; sz += 2) {
-                    Vector4f corner = new Vector4f(
-                            (float) relative.x() + sx * b,
-                            (float) relative.y() + sy * b,
-                            (float) relative.z() + sz * b, 1.0f);
-                    CLIP_MATRIX.transform(corner);
-                    if (corner.w() <= 0.0f) return true;
-                    float ndcX = corner.x() / corner.w();
-                    float ndcY = corner.y() / corner.w();
-                    minX = Math.min(minX, ndcX);
-                    maxX = Math.max(maxX, ndcX);
-                    minY = Math.min(minY, ndcY);
-                    maxY = Math.max(maxY, ndcY);
-                }
-            }
-        }
-        return maxX >= -1.0f && minX <= 1.0f
-                && maxY >= -1.0f && minY <= 1.0f;
+        double centerX = relative.x();
+        double centerY = relative.y();
+        double centerZ = relative.z();
+        double clipW = CLIP_MATRIX.m03() * centerX + CLIP_MATRIX.m13() * centerY
+                + CLIP_MATRIX.m23() * centerZ + CLIP_MATRIX.m33();
+        double wExtent = bound * (Math.abs(CLIP_MATRIX.m03())
+                + Math.abs(CLIP_MATRIX.m13()) + Math.abs(CLIP_MATRIX.m23()));
+        if (clipW - wExtent <= 0.0) return true;
+
+        return !outsideClipPlane(centerX, centerY, centerZ, bound,
+                CLIP_MATRIX.m00() + CLIP_MATRIX.m03(),
+                CLIP_MATRIX.m10() + CLIP_MATRIX.m13(),
+                CLIP_MATRIX.m20() + CLIP_MATRIX.m23(),
+                CLIP_MATRIX.m30() + CLIP_MATRIX.m33())
+                && !outsideClipPlane(centerX, centerY, centerZ, bound,
+                CLIP_MATRIX.m03() - CLIP_MATRIX.m00(),
+                CLIP_MATRIX.m13() - CLIP_MATRIX.m10(),
+                CLIP_MATRIX.m23() - CLIP_MATRIX.m20(),
+                CLIP_MATRIX.m33() - CLIP_MATRIX.m30())
+                && !outsideClipPlane(centerX, centerY, centerZ, bound,
+                CLIP_MATRIX.m01() + CLIP_MATRIX.m03(),
+                CLIP_MATRIX.m11() + CLIP_MATRIX.m13(),
+                CLIP_MATRIX.m21() + CLIP_MATRIX.m23(),
+                CLIP_MATRIX.m31() + CLIP_MATRIX.m33())
+                && !outsideClipPlane(centerX, centerY, centerZ, bound,
+                CLIP_MATRIX.m03() - CLIP_MATRIX.m01(),
+                CLIP_MATRIX.m13() - CLIP_MATRIX.m11(),
+                CLIP_MATRIX.m23() - CLIP_MATRIX.m21(),
+                CLIP_MATRIX.m33() - CLIP_MATRIX.m31());
+    }
+
+    private static boolean outsideClipPlane(double x, double y, double z, double bound,
+                                            double planeX, double planeY, double planeZ, double planeW) {
+        double center = planeX * x + planeY * y + planeZ * z + planeW;
+        double extent = bound * (Math.abs(planeX) + Math.abs(planeY) + Math.abs(planeZ));
+        double tolerance = Math.ulp(Math.max(Math.abs(center), extent)) * 4.0;
+        return center + extent < -tolerance;
     }
 
     private static boolean celestialSkyActive() {

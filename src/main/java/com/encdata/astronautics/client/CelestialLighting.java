@@ -21,6 +21,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 final class CelestialLighting {
+    private static final ResourceLocation CELESTIAL_SHADER = id("celestial");
+    private static final ResourceLocation CELESTIAL_MATERIAL_SHADER = id("celestial_material");
     static final double REFERENCE_SOLAR_DISTANCE = 320_000.0;
 
     record SunSource(Vector3f direction, Vector3f color) {}
@@ -29,12 +31,16 @@ final class CelestialLighting {
     private static final Map<SpaceVec3, StarRenderData> ACTIVE_STARS = new HashMap<>();
     private static final Map<SpaceVec3, SpaceVec3> SOURCE_POSITIONS = new HashMap<>();
     private static final Map<SpaceVec3, Double> RENDER_SCALES = new HashMap<>();
+    private static final Map<SpaceVec3, SpaceVec3> DOMINANT_SUNS = new HashMap<>();
+    private static final Map<SpaceVec3, Occulter> STRONGEST_BLOCKERS = new HashMap<>();
     private static final Quaternionf SKY_ORIENTATION = new Quaternionf();
     private static final Vector3f HAZE_COLOR = new Vector3f();
     private static final Vector3f HAZE_ORIGIN = new Vector3f();
     private static SpaceVec3 hazeBody;
     private static float hazeStrength;
     private static float hazeBreakup;
+    private static Object activeScene;
+    private static long activeSceneRevision = Long.MIN_VALUE;
 
     private CelestialLighting() {}
 
@@ -82,12 +88,31 @@ final class CelestialLighting {
     }
 
     static void clearFrame() {
+        activeScene = null;
+        activeSceneRevision = Long.MIN_VALUE;
         hazeBody = null;
         hazeStrength = 0.0f;
         ACTIVE_OCCULTERS.clear();
         ACTIVE_STARS.clear();
         SOURCE_POSITIONS.clear();
         RENDER_SCALES.clear();
+        DOMINANT_SUNS.clear();
+        STRONGEST_BLOCKERS.clear();
+    }
+
+    static boolean beginFrame(Object scene, long sceneRevision) {
+        hazeBody = null;
+        hazeStrength = 0.0f;
+        if (activeScene == scene && activeSceneRevision == sceneRevision) return false;
+        activeScene = scene;
+        activeSceneRevision = sceneRevision;
+        ACTIVE_OCCULTERS.clear();
+        ACTIVE_STARS.clear();
+        SOURCE_POSITIONS.clear();
+        RENDER_SCALES.clear();
+        DOMINANT_SUNS.clear();
+        STRONGEST_BLOCKERS.clear();
+        return true;
     }
 
     static void registerStar(SpaceVec3 renderPosition, SpaceVec3 sourcePosition,
@@ -120,8 +145,7 @@ final class CelestialLighting {
     static void configureCelestialLighting(SpaceVec3 body, double radius, CelestialVisualData visual,
                                            List<SpaceVec3> suns, boolean materialPass,
                                            boolean enabled, boolean nightOnly) {
-        ResourceLocation shaderId = ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID,
-                materialPass ? "celestial_material" : "celestial");
+        ResourceLocation shaderId = materialPass ? CELESTIAL_MATERIAL_SHADER : CELESTIAL_SHADER;
         ShaderProgram shader = VeilRenderSystem.setShader(shaderId);
         if (shader == null) throw new IllegalStateException("Missing celestial shader " + shaderId);
 
@@ -203,6 +227,7 @@ final class CelestialLighting {
     }
 
     static SpaceVec3 dominantSun(SpaceVec3 receiver, List<SpaceVec3> suns) {
+        if (DOMINANT_SUNS.containsKey(receiver)) return DOMINANT_SUNS.get(receiver);
         SpaceVec3 best = null;
         double bestIrradiance = -1.0;
         for (SpaceVec3 sun : suns) {
@@ -212,6 +237,7 @@ final class CelestialLighting {
                 best = sun;
             }
         }
+        DOMINANT_SUNS.put(receiver, best);
         return best;
     }
 
@@ -245,20 +271,30 @@ final class CelestialLighting {
     }
 
     private static Occulter strongestBlocker(SpaceVec3 receiver, SpaceVec3 sun) {
-        if (sun == null) return null;
-        SpaceVec3 sunOffset = sun.subtract(receiver);
-        SpaceVec3 light = sunOffset.normalize();
-        double sunDistance = Math.sqrt(sunOffset.x() * sunOffset.x()
-                + sunOffset.y() * sunOffset.y() + sunOffset.z() * sunOffset.z());
+        if (STRONGEST_BLOCKERS.containsKey(receiver)) return STRONGEST_BLOCKERS.get(receiver);
+        if (sun == null) {
+            STRONGEST_BLOCKERS.put(receiver, null);
+            return null;
+        }
+        double sunX = sun.x() - receiver.x();
+        double sunY = sun.y() - receiver.y();
+        double sunZ = sun.z() - receiver.z();
+        double sunDistance = Math.sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ);
+        double inverseSunDistance = sunDistance < 1.0e-12 ? 0.0 : 1.0 / sunDistance;
+        double lightX = sunX * inverseSunDistance;
+        double lightY = sunY * inverseSunDistance;
+        double lightZ = sunZ * inverseSunDistance;
         Occulter best = null;
         double bestScore = 0.0;
         for (Occulter candidate : ACTIVE_OCCULTERS) {
-            SpaceVec3 offset = candidate.position().subtract(receiver);
-            double along = offset.x() * light.x() + offset.y() * light.y() + offset.z() * light.z();
+            double offsetX = candidate.position().x() - receiver.x();
+            double offsetY = candidate.position().y() - receiver.y();
+            double offsetZ = candidate.position().z() - receiver.z();
+            double along = offsetX * lightX + offsetY * lightY + offsetZ * lightZ;
             if (along <= 1.0 || along >= sunDistance) continue;
-            double missX = offset.x() - light.x() * along;
-            double missY = offset.y() - light.y() * along;
-            double missZ = offset.z() - light.z() * along;
+            double missX = offsetX - lightX * along;
+            double missY = offsetY - lightY * along;
+            double missZ = offsetZ - lightZ * along;
             double miss = Math.sqrt(missX * missX + missY * missY + missZ * missZ);
             if (miss > candidate.radius() * 1.15) continue;
             double score = candidate.radius() / Math.max(1.0, miss);
@@ -267,9 +303,14 @@ final class CelestialLighting {
                 bestScore = score;
             }
         }
+        STRONGEST_BLOCKERS.put(receiver, best);
         return best;
     }
 
     private record StarRenderData(GalaxyData.StarData data, SpaceVec3 sourcePosition, double renderScale) {}
     private record Occulter(SpaceVec3 position, double radius) {}
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, path);
+    }
 }

@@ -9,6 +9,7 @@ import com.encdata.astronautics.space.SpacePosition;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,16 @@ final class CelestialGalaxyCache {
     private static long cachedCometRevision = Long.MIN_VALUE;
     private static List<ResolvedGalaxy> cachedGalaxies = List.of();
     private static List<SpaceVec3> cachedSunPositions = List.of();
+    private static List<ResolvedGalaxy> normalizedSourceGalaxies;
+    private static Map<SpaceVec3, SpacePosition> normalizedPositions = Map.of();
+    private static List<ResolvedGalaxy> projectedSourceGalaxies;
+    private static SpaceGridAddress projectedGrid;
+    private static SpaceVec3 projectedObserverLocal;
+    private static SpaceVec3 projectedObserverRenderPosition;
+    private static List<ResolvedGalaxy> projectedGalaxies;
+    private static final List<SpaceVec3> projectedSunPositions = new ArrayList<>();
+    private static final List<SpaceVec3> projectedSunPositionsView = Collections.unmodifiableList(projectedSunPositions);
+    private static long projectedRevision;
 
     private CelestialGalaxyCache() {}
 
@@ -58,28 +69,79 @@ final class CelestialGalaxyCache {
         return cachedSunPositions;
     }
 
+    static List<SpaceVec3> sunPositions(List<ResolvedGalaxy> galaxies) {
+        if (galaxies == cachedGalaxies) return cachedSunPositions;
+        if (galaxies == projectedGalaxies) return projectedSunPositionsView;
+        List<SpaceVec3> suns = new ArrayList<>();
+        for (ResolvedGalaxy resolved : galaxies) {
+            for (GalaxyData.StarData star : resolved.galaxy().stars()) {
+                SpaceVec3 position = resolved.positions().get(star.id());
+                if (position != null) suns.add(position);
+            }
+        }
+        return List.copyOf(suns);
+    }
+
     static List<ResolvedGalaxy> projectForObserver(List<ResolvedGalaxy> galaxies,
                                                     SpaceGridAddress grid,
                                                     SpaceVec3 observerLocal,
                                                     SpaceVec3 observerRenderPosition) {
+        if (projectedGalaxies != null && galaxies == projectedSourceGalaxies && grid.equals(projectedGrid)
+                && observerLocal.equals(projectedObserverLocal)
+                && observerRenderPosition.equals(projectedObserverRenderPosition)) {
+            return projectedGalaxies;
+        }
+        if (galaxies != normalizedSourceGalaxies) {
+            Map<SpaceVec3, SpacePosition> positions = new HashMap<>();
+            for (ResolvedGalaxy galaxy : galaxies) {
+                for (SpaceVec3 absolute : galaxy.positions().values()) {
+                    positions.computeIfAbsent(absolute, position -> SpacePosition.normalize(
+                            SpaceGridAddress.ORIGIN, position.x(), position.y(), position.z()));
+                }
+            }
+            normalizedSourceGalaxies = galaxies;
+            normalizedPositions = positions;
+        }
         SpacePosition observer = SpacePosition.normalize(grid,
                 observerLocal.x(), observerLocal.y(), observerLocal.z());
-        List<ResolvedGalaxy> projected = new ArrayList<>(galaxies.size());
-        for (ResolvedGalaxy galaxy : galaxies) {
-            Map<ResourceLocation, SpaceVec3> positions = new HashMap<>();
-            Map<ResourceLocation, Double> scales = new HashMap<>();
+        boolean rebuildProjection = projectedGalaxies == null || galaxies != projectedSourceGalaxies
+                || !grid.equals(projectedGrid);
+        List<ResolvedGalaxy> projected = rebuildProjection ? new ArrayList<>(galaxies.size()) : projectedGalaxies;
+        projectedSunPositions.clear();
+        for (int galaxyIndex = 0; galaxyIndex < galaxies.size(); galaxyIndex++) {
+            ResolvedGalaxy galaxy = galaxies.get(galaxyIndex);
+            ResolvedGalaxy projectedGalaxy = rebuildProjection ? null : projected.get(galaxyIndex);
+            Map<ResourceLocation, SpaceVec3> positions = rebuildProjection
+                    ? new HashMap<>() : projectedGalaxy.positions();
+            Map<ResourceLocation, Double> scales = rebuildProjection
+                    ? new HashMap<>() : projectedGalaxy.renderScales();
             for (Map.Entry<ResourceLocation, SpaceVec3> entry : galaxy.positions().entrySet()) {
                 SpaceVec3 absolute = entry.getValue();
-                SpacePosition target = SpacePosition.normalize(SpaceGridAddress.ORIGIN,
-                        absolute.x(), absolute.y(), absolute.z());
+                SpacePosition target = normalizedPositions.get(absolute);
                 SpacePosition.RenderOffset offset = target.renderOffsetFrom(observer, 8192.0);
                 SpaceVec3 relative = offset.vector();
                 positions.put(entry.getKey(), observerRenderPosition.add(relative));
                 scales.put(entry.getKey(), offset.scale());
             }
-            projected.add(new ResolvedGalaxy(galaxy.galaxy(), positions, scales, galaxy.positions()));
+            for (GalaxyData.StarData star : galaxy.galaxy().stars()) {
+                SpaceVec3 position = positions.get(star.id());
+                if (position != null) projectedSunPositions.add(position);
+            }
+            if (rebuildProjection) {
+                projected.add(new ResolvedGalaxy(galaxy.galaxy(), positions, scales, galaxy.positions()));
+            }
         }
-        return List.copyOf(projected);
+        projectedSourceGalaxies = galaxies;
+        projectedGrid = grid;
+        projectedObserverLocal = observerLocal;
+        projectedObserverRenderPosition = observerRenderPosition;
+        if (rebuildProjection) projectedGalaxies = List.copyOf(projected);
+        projectedRevision++;
+        return projectedGalaxies;
+    }
+
+    static long projectedRevision() {
+        return projectedRevision;
     }
 
     static SpaceVec3 bodyPosition(ResourceLocation bodyId, double timeDays) {

@@ -6,8 +6,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 final class CelestialMeshCache {
-    private static final Map<String, SphereVertex[]> SPHERE_MESHES = new HashMap<>();
-    private static final Map<String, PlanetMesh> PLANET_MESHES = new HashMap<>();
+    private static final Map<Long, SphereVertex[]> SPHERE_MESHES = new HashMap<>();
+    private static final Map<Long, PlanetMesh> PLANET_MESHES = new HashMap<>();
     private static final CompletableFuture<PreloadedMeshes> PRELOADED =
             CompletableFuture.supplyAsync(CelestialMeshCache::createPreloadedMeshes);
     private static boolean preloadPublished;
@@ -31,14 +31,14 @@ final class CelestialMeshCache {
     }
 
     private static PreloadedMeshes createPreloadedMeshes() {
-        Map<String, SphereVertex[]> spheres = new HashMap<>();
+        Map<Long, SphereVertex[]> spheres = new HashMap<>();
         for (MeshSize size : List.of(new MeshSize(128, 64), new MeshSize(96, 48),
                 new MeshSize(48, 24), new MeshSize(24, 12), new MeshSize(8, 4),
                 new MeshSize(32, 16))) {
             spheres.put(key(size.slices(), size.rings()), createSphereMesh(size.slices(), size.rings()));
         }
 
-        Map<String, PlanetMesh> planets = new HashMap<>();
+        Map<Long, PlanetMesh> planets = new HashMap<>();
         for (MeshSize size : List.of(new MeshSize(128, 64), new MeshSize(64, 32),
                 new MeshSize(32, 16), new MeshSize(16, 8), new MeshSize(8, 4))) {
             planets.put(key(size.slices(), size.rings()), createPlanetMesh(size.slices(), size.rings()));
@@ -46,8 +46,8 @@ final class CelestialMeshCache {
         return new PreloadedMeshes(spheres, planets);
     }
 
-    private static String key(int slices, int rings) {
-        return slices + "x" + rings;
+    private static long key(int slices, int rings) {
+        return (long) slices << 32 | rings & 0xFFFFFFFFL;
     }
 
     private static SphereVertex[] createSphereMesh(int slices, int rings) {
@@ -81,6 +81,17 @@ final class CelestialMeshCache {
 
     private static PlanetMesh createPlanetMesh(int slices, int rings) {
         PlanetQuad[] quads = new PlanetQuad[slices * rings];
+        PlanetVertex[][] vertices = new PlanetVertex[rings + 1][slices + 1];
+        for (int ring = 0; ring <= rings; ring++) {
+            float v = (float) ring / rings;
+            double pitch = Math.PI * (v - 0.5);
+            for (int slice = 0; slice <= slices; slice++) {
+                float u = (float) slice / slices;
+                double yaw = u * Math.PI * 2.0;
+                vertices[ring][slice] = createPlanetVertex(pitch, yaw, u, v,
+                        ring * (slices + 1) + slice);
+            }
+        }
         int index = 0;
         for (int ring = 0; ring < rings; ring++) {
             float v0 = (float) ring / rings;
@@ -92,10 +103,10 @@ final class CelestialMeshCache {
                 float u1 = (float) (slice + 1) / slices;
                 double a0 = u0 * Math.PI * 2.0;
                 double a1 = u1 * Math.PI * 2.0;
-                PlanetVertex first = createPlanetVertex(p0, a0, u0, v0);
-                PlanetVertex second = createPlanetVertex(p1, a0, u0, v1);
-                PlanetVertex third = createPlanetVertex(p1, a1, u1, v1);
-                PlanetVertex fourth = createPlanetVertex(p0, a1, u1, v0);
+                PlanetVertex first = vertices[ring][slice];
+                PlanetVertex second = vertices[ring + 1][slice];
+                PlanetVertex third = vertices[ring + 1][slice + 1];
+                PlanetVertex fourth = vertices[ring][slice + 1];
                 double middlePitch = (p0 + p1) * 0.5;
                 double middleYaw = (a0 + a1) * 0.5;
                 quads[index++] = new PlanetQuad(first, second, third, fourth,
@@ -104,19 +115,19 @@ final class CelestialMeshCache {
                         (float) (Math.cos(middlePitch) * Math.sin(middleYaw)));
             }
         }
-        return new PlanetMesh(quads);
+        return new PlanetMesh(quads, (rings + 1) * (slices + 1));
     }
 
-    private static PlanetVertex createPlanetVertex(double pitch, double yaw, float u, float v) {
+    private static PlanetVertex createPlanetVertex(double pitch, double yaw, float u, float v, int index) {
         return new PlanetVertex((float) (Math.cos(pitch) * Math.cos(yaw)), (float) Math.sin(pitch),
-                (float) (Math.cos(pitch) * Math.sin(yaw)), u, v);
+                (float) (Math.cos(pitch) * Math.sin(yaw)), u, v, index);
     }
 
     record SphereVertex(float x, float y, float z, float u, float v) {}
     private record MeshSize(int slices, int rings) {}
-    private record PreloadedMeshes(Map<String, SphereVertex[]> spheres, Map<String, PlanetMesh> planets) {}
-    record PlanetMesh(PlanetQuad[] quads) {}
+    private record PreloadedMeshes(Map<Long, SphereVertex[]> spheres, Map<Long, PlanetMesh> planets) {}
+    record PlanetMesh(PlanetQuad[] quads, int vertexCount) {}
     record PlanetQuad(PlanetVertex first, PlanetVertex second, PlanetVertex third, PlanetVertex fourth,
                       float centerX, float centerY, float centerZ) {}
-    record PlanetVertex(float x, float y, float z, float u, float v) {}
+    record PlanetVertex(float x, float y, float z, float u, float v, int index) {}
 }

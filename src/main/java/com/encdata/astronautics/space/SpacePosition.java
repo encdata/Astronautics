@@ -45,6 +45,9 @@ public record SpacePosition(SpaceGridAddress grid, double x, double y, double z)
     }
 
     public static SpacePosition normalize(SpaceGridAddress grid, double x, double y, double z) {
+        if (isCanonical(x) && isCanonical(y) && isCanonical(z)) {
+            return new SpacePosition(grid, x + 0.0, y + 0.0, z + 0.0);
+        }
         AxisPosition nx = normalizeAxis(grid.x(), x);
         AxisPosition ny = normalizeAxis(grid.y(), y);
         AxisPosition nz = normalizeAxis(grid.z(), z);
@@ -113,15 +116,24 @@ public record SpacePosition(SpaceGridAddress grid, double x, double y, double z)
     boolean deltaWithin(SpacePosition other, double maxRange, Vector3d result) {
         if (!Double.isFinite(maxRange) || maxRange < 0.0) return false;
 
+        if (grid.equals(other.grid)) {
+            double dx = 0.0 * GRID_SIZE + other.x - x;
+            double dy = 0.0 * GRID_SIZE + other.y - y;
+            double dz = 0.0 * GRID_SIZE + other.z - z;
+            if (Math.hypot(Math.hypot(dx, dy), dz) > maxRange) return false;
+            result.set(dx, dy, dz);
+            return true;
+        }
+
         BigInteger maxGridDelta = maxRange == Double.MAX_VALUE ? MAX_FINITE_GRID_DELTA
                 : BigDecimal.valueOf(maxRange).divideToIntegralValue(GRID_SIZE_DECIMAL)
                 .toBigInteger().add(BigInteger.ONE);
         BigInteger dxGrid = other.grid.x().subtract(grid.x());
         BigInteger dyGrid = other.grid.y().subtract(grid.y());
         BigInteger dzGrid = other.grid.z().subtract(grid.z());
-        if (dxGrid.abs().compareTo(maxGridDelta) > 0
-                || dyGrid.abs().compareTo(maxGridDelta) > 0
-                || dzGrid.abs().compareTo(maxGridDelta) > 0) {
+        if (exceedsGridRange(dxGrid, maxGridDelta)
+                || exceedsGridRange(dyGrid, maxGridDelta)
+                || exceedsGridRange(dzGrid, maxGridDelta)) {
             return false;
         }
 
@@ -133,9 +145,18 @@ public record SpacePosition(SpaceGridAddress grid, double x, double y, double z)
         return true;
     }
 
+    private static boolean exceedsGridRange(BigInteger delta, BigInteger maxGridDelta) {
+        if (delta.bitLength() + 1 < maxGridDelta.bitLength()) return false;
+        return delta.abs().compareTo(maxGridDelta) > 0;
+    }
+
     public RenderOffset renderOffsetFrom(SpacePosition observer, double renderRange) {
         if (!Double.isFinite(renderRange) || renderRange <= 0.0) {
             throw new IllegalArgumentException("render range must be finite and positive");
+        }
+
+        if (grid.equals(observer.grid)) {
+            return renderOffset(x - observer.x, y - observer.y, z - observer.z, renderRange);
         }
 
         BigDecimal dx = axisDelta(observer.grid.x(), grid.x(), observer.x, x);
@@ -157,6 +178,33 @@ public record SpacePosition(SpaceGridAddress grid, double x, double y, double z)
             scale = BigDecimal.valueOf(renderRange).divide(exactDistance, MathContext.DECIMAL64).doubleValue();
         } else {
             distance = largest.doubleValue() * unitLength;
+            double ratio = distance / renderRange;
+            projectedDistance = renderRange * Math.tanh(ratio);
+            scale = distance == 0.0 ? 1.0 : projectedDistance / distance;
+        }
+
+        return new RenderOffset(new SpaceVec3(
+                ux / unitLength * projectedDistance,
+                uy / unitLength * projectedDistance,
+                uz / unitLength * projectedDistance), scale);
+    }
+
+    private static RenderOffset renderOffset(double dx, double dy, double dz, double renderRange) {
+        double largest = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
+        if (largest == 0.0) return new RenderOffset(SpaceVec3.ZERO, 1.0);
+
+        double ux = dx / largest;
+        double uy = dy / largest;
+        double uz = dz / largest;
+        double unitLength = Math.sqrt(ux * ux + uy * uy + uz * uz);
+        double distance;
+        double scale;
+        double projectedDistance;
+        if (largest > renderRange * 20.0) {
+            projectedDistance = renderRange;
+            scale = renderRange / (largest * unitLength);
+        } else {
+            distance = largest * unitLength;
             double ratio = distance / renderRange;
             projectedDistance = renderRange * Math.tanh(ratio);
             scale = distance == 0.0 ? 1.0 : projectedDistance / distance;

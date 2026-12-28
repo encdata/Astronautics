@@ -61,13 +61,13 @@ final class CelestialFeatureRenderer {
                     : CelestialBodyRenderer.projectedRadiusPixels(outer, distance);
             int segments = projectedRadius > 48.0f ? 384 : projectedRadius > 6.7f ? 256
                     : projectedRadius > 2.5f ? 192 : projectedRadius > 0.67f ? 128 : 64;
+            Vector3f middle = new Vector3f();
             for (int segment = 0; segment < segments; segment++) {
                 double a0 = segment * Math.PI * 2.0 / segments;
                 double a1 = (segment + 1) * Math.PI * 2.0 / segments;
                 double middleAngle = (a0 + a1) * 0.5;
                 double middleRadius = (inner + outer) * 0.5;
-                Vector3f middle = orientation.transform(new Vector3f(
-                        (float) (Math.cos(middleAngle) * middleRadius), 0.0f,
+                orientation.transform(middle.set((float) (Math.cos(middleAngle) * middleRadius), 0.0f,
                         (float) (Math.sin(middleAngle) * middleRadius)));
                 boolean segmentIsFront = middle.x * (float) -relative.x()
                         + middle.y * (float) -relative.y()
@@ -76,21 +76,21 @@ final class CelestialFeatureRenderer {
                 float v0 = segment / (float) segments;
                 float v1 = (segment + 1) / (float) segments;
                 ringVertex(builder, poseStack.last(), Math.cos(a0) * inner, Math.sin(a0) * inner,
-                        0.0f, v0, alpha, orientation);
+                        0.0f, v0, alpha, ringNormal);
                 ringVertex(builder, poseStack.last(), Math.cos(a0) * outer, Math.sin(a0) * outer,
-                        1.0f, v0, alpha, orientation);
+                        1.0f, v0, alpha, ringNormal);
                 ringVertex(builder, poseStack.last(), Math.cos(a1) * outer, Math.sin(a1) * outer,
-                        1.0f, v1, alpha, orientation);
+                        1.0f, v1, alpha, ringNormal);
                 ringVertex(builder, poseStack.last(), Math.cos(a1) * inner, Math.sin(a1) * inner,
-                        0.0f, v1, alpha, orientation);
+                        0.0f, v1, alpha, ringNormal);
                 ringVertex(builder, poseStack.last(), Math.cos(a1) * inner, Math.sin(a1) * inner,
-                        0.0f, v1, alpha, orientation);
+                        0.0f, v1, alpha, ringNormal);
                 ringVertex(builder, poseStack.last(), Math.cos(a1) * outer, Math.sin(a1) * outer,
-                        1.0f, v1, alpha, orientation);
+                        1.0f, v1, alpha, ringNormal);
                 ringVertex(builder, poseStack.last(), Math.cos(a0) * outer, Math.sin(a0) * outer,
-                        1.0f, v0, alpha, orientation);
+                        1.0f, v0, alpha, ringNormal);
                 ringVertex(builder, poseStack.last(), Math.cos(a0) * inner, Math.sin(a0) * inner,
-                        0.0f, v0, alpha, orientation);
+                        0.0f, v0, alpha, ringNormal);
             }
             poseStack.popPose();
             if (bufferSource instanceof MultiBufferSource.BufferSource source) {
@@ -133,8 +133,7 @@ final class CelestialFeatureRenderer {
     }
 
     private static void ringVertex(VertexConsumer builder, PoseStack.Pose pose, double x, double z,
-                                   float u, float v, int alpha, Quaternionf orientation) {
-        Vector3f normal = orientation.transform(new Vector3f(0.0f, 1.0f, 0.0f));
+                                   float u, float v, int alpha, Vector3f normal) {
         builder.addVertex(pose, (float) x, 0.0f, (float) z).setUv(u, v)
                 .setColor(255, 255, 255, alpha).setNormal(normal.x, normal.y, normal.z);
     }
