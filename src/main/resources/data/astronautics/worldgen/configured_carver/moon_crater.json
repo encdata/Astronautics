@@ -2,7 +2,7 @@
   "type": "astronautics:crater",
   "config": {
     "lava_level": { "above_bottom": -2032 },
-    "probability": 1.0,
+    "probability": 0.05,
     "replaceable": "#astronautics:moon_stone_replaceables",
     "y": {
       "type": "minecraft:uniform",
