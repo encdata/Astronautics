@@ -76,6 +76,10 @@ public final class AstraComputerSession {
         return workingDirectory;
     }
 
+    AstraComputerShell shell() {
+        return shell;
+    }
+
     public List<String> terminalLines() {
         return List.copyOf(terminalLines);
     }
@@ -213,7 +217,7 @@ public final class AstraComputerSession {
     }
 
     public Snapshot snapshot() {
-        return new Snapshot(workingDirectory, terminalLines(), commandHistory(), applicationId, applicationState);
+        return new Snapshot(workingDirectory, terminalLines, commandHistory, applicationId, applicationState);
     }
 
     public ResourceLocation applicationId() {

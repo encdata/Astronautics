@@ -5,6 +5,14 @@ public interface AstraScriptObject {
 
     Object getMember(String name);
 
+    default boolean hasMember(String name) {
+        return getMember(name) != null;
+    }
+
+    default AstraScriptBaseTable scriptMetatable() {
+        return null;
+    }
+
     default String stringValue() {
         return typeName();
     }

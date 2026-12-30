@@ -3,6 +3,7 @@ package com.encdata.astronautics;
 import com.encdata.astronautics.client.BreathabilityClientState;
 import com.encdata.astronautics.client.screens.AstraComputerScreen;
 import com.encdata.astronautics.client.screens.AstraComputerControlScreen;
+import com.encdata.astronautics.client.particles.ThrusterExhaustClient;
 import com.encdata.astronautics.client.ZeroGGrab;
 import com.encdata.astronautics.client.ZeroGOrientation;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerMenu;
@@ -12,6 +13,8 @@ import com.encdata.astronautics.network.BreathabilitySyncPayload;
 import com.encdata.astronautics.network.AstraComputerApplicationInputPayload;
 import com.encdata.astronautics.network.AstraComputerApplicationPayload;
 import com.encdata.astronautics.network.AstraComputerCommandPayload;
+import com.encdata.astronautics.network.AstraComputerCompletionPayload;
+import com.encdata.astronautics.network.AstraComputerCompletionRequestPayload;
 import com.encdata.astronautics.network.AstraComputerCancelScriptPayload;
 import com.encdata.astronautics.network.AstraComputerScriptInputPayload;
 import com.encdata.astronautics.network.AstraComputerScriptScreenPayload;
@@ -24,6 +27,7 @@ import com.encdata.astronautics.network.PlanetFrameSyncPayload;
 import com.encdata.astronautics.network.ReentryStatePayload;
 import com.encdata.astronautics.network.ReentryStateStore;
 import com.encdata.astronautics.network.ShipPushPayload;
+import com.encdata.astronautics.network.ThrusterExhaustPayload;
 import com.encdata.astronautics.network.SpaceGridPoseRebasePayload;
 import com.encdata.astronautics.network.SpaceGridSyncPayload;
 import com.encdata.astronautics.network.UniverseSyncPayload;
@@ -108,6 +112,10 @@ public final class AstronauticsNetworkSync {
                 (payload, context) -> context.enqueueWork(() ->
                         com.encdata.astronautics.client.NavigationClientState.set(payload.enabled())));
         registrar.playToClient(
+                ThrusterExhaustPayload.TYPE,
+                ThrusterExhaustPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ThrusterExhaustClient.emit(payload)));
+        registrar.playToClient(
                 HeatShieldGlueItem.ZonesPayload.TYPE,
                 HeatShieldGlueItem.ZonesPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() ->
@@ -120,6 +128,16 @@ public final class AstronauticsNetworkSync {
                             && player.containerMenu instanceof AstraComputerMenu menu
                             && menu.containerId == payload.menuId()) {
                         menu.executeCommand(player, payload.command());
+                    }
+                }));
+        registrar.playToServer(
+                AstraComputerCompletionRequestPayload.TYPE,
+                AstraComputerCompletionRequestPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof AstraComputerMenu menu
+                            && menu.containerId == payload.menuId()) {
+                        menu.completeCommand(player, payload.commandLine(), payload.cursor());
                     }
                 }));
         registrar.playToServer(
@@ -177,6 +195,14 @@ public final class AstronauticsNetworkSync {
                         screen.receive(payload);
                     } else if (minecraft.screen instanceof AstraComputerControlScreen screen) {
                         screen.receive(payload);
+                    }
+                }));
+        registrar.playToClient(
+                AstraComputerCompletionPayload.TYPE,
+                AstraComputerCompletionPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (net.minecraft.client.Minecraft.getInstance().screen instanceof AstraComputerScreen screen) {
+                        screen.receiveCompletion(payload);
                     }
                 }));
         registrar.playToClient(

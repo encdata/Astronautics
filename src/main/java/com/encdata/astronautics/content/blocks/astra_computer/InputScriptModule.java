@@ -4,6 +4,7 @@ import com.encdata.astronautics.api.astra.AstraScriptExecutionContext;
 import com.encdata.astronautics.api.astra.AstraScriptModule;
 import com.encdata.astronautics.api.astra.AstraScriptModuleBuilder;
 import com.encdata.astronautics.api.astra.AstraScriptTable;
+import com.encdata.astronautics.api.astra.AstraScriptType;
 import com.encdata.astronautics.network.AstraComputerScriptInputPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -17,10 +18,13 @@ import java.util.UUID;
 public final class InputScriptModule implements AstraScriptModule {
     @Override
     public void register(AstraScriptModuleBuilder builder) {
-        builder.registerValue("KeyCode", keyCodes());
-        builder.registerFunction("IsKeyDown", this::isKeyDown);
-        builder.registerFunction("HideScreen", (context, arguments) -> setHidden(context, true));
-        builder.registerFunction("ShowScreen", (context, arguments) -> setHidden(context, false));
+        builder.registerValue("KeyCode", "KeyCode.<name> -> number", keyCodes());
+        builder.registerFunction("IsKeyDown", "IsKeyDown(keyCode: number) -> boolean", this::isKeyDown,
+                AstraScriptType.BOOLEAN);
+        builder.registerFunction("HideScreen", "HideScreen() -> boolean",
+                (context, arguments) -> setHidden(context, true), AstraScriptType.BOOLEAN);
+        builder.registerFunction("ShowScreen", "ShowScreen() -> boolean",
+                (context, arguments) -> setHidden(context, false), AstraScriptType.BOOLEAN);
     }
 
     private static AstraScriptTable keyCodes() {

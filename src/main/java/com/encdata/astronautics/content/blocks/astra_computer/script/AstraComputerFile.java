@@ -1,15 +1,15 @@
 package com.encdata.astronautics.content.blocks.astra_computer.script;
 
 import com.encdata.astronautics.api.astra.AstraComputerStorageService;
+import com.encdata.astronautics.api.astra.AstraScriptBase;
 import com.encdata.astronautics.api.astra.AstraScriptExecutionContext;
-import com.encdata.astronautics.api.astra.AstraScriptNativeFunction;
-import com.encdata.astronautics.api.astra.AstraScriptObject;
 import com.encdata.astronautics.api.astra.AstraScriptTable;
+import com.encdata.astronautics.api.astra.AstraScriptType;
 
 import java.io.IOException;
 import java.util.List;
 
-final class AstraComputerFile implements AstraScriptObject {
+final class AstraComputerFile extends AstraScriptBase {
     private final AstraScriptExecutionContext context;
     private final String path;
     private final String name;
@@ -20,6 +20,17 @@ final class AstraComputerFile implements AstraScriptObject {
         this.path = path;
         this.name = name;
         this.directory = directory;
+        registerMember("name", name, false);
+        registerMember("path", path, false);
+        registerMember("isDirectory", directory, false);
+        registerProperty("size", this::size);
+        registerFunction("read", List.of(), List.of(AstraScriptType.STRING), this::read);
+        registerFunction("write", List.of(AstraScriptType.STRING), List.of(AstraScriptType.BOOLEAN), this::write);
+        registerFunction("append", List.of(AstraScriptType.STRING), List.of(AstraScriptType.BOOLEAN), this::append);
+        registerFunction("delete", List.of(), List.of(AstraScriptType.BOOLEAN), this::delete);
+        registerFunction("exists", List.of(), List.of(AstraScriptType.BOOLEAN), this::exists);
+        registerFunction("list", List.of(),
+                List.of(AstraScriptType.tableOf(AstraScriptType.named("file"))), this::list);
     }
 
     @Override
@@ -27,26 +38,8 @@ final class AstraComputerFile implements AstraScriptObject {
         return "file";
     }
 
-    @Override
-    public Object getMember(String name) {
-        return switch (name) {
-            case "name" -> this.name;
-            case "path" -> path;
-            case "isDirectory" -> directory;
-            case "read" -> (AstraScriptNativeFunction) (scriptContext, arguments) ->
-                    context.computer().storage().readText(path, "/");
-            case "write" -> (AstraScriptNativeFunction) this::write;
-            case "append" -> (AstraScriptNativeFunction) this::append;
-            case "delete" -> (AstraScriptNativeFunction) (scriptContext, arguments) -> {
-                context.computer().storage().remove(path, "/");
-                return true;
-            };
-            case "exists" -> (AstraScriptNativeFunction) (scriptContext, arguments) ->
-                    context.computer().storage().exists(path, "/");
-            case "list" -> (AstraScriptNativeFunction) this::list;
-            case "size" -> size();
-            default -> null;
-        };
+    private Object read(AstraScriptExecutionContext scriptContext, List<Object> arguments) throws IOException {
+        return context.computer().storage().readText(path, "/");
     }
 
     private Object write(AstraScriptExecutionContext scriptContext, List<Object> arguments) throws IOException {
@@ -59,6 +52,15 @@ final class AstraComputerFile implements AstraScriptObject {
         String contents = scriptContext.stringArgument(arguments, 0, "file:append expects text");
         context.computer().storage().writeText(path, "/", contents, true);
         return true;
+    }
+
+    private Object delete(AstraScriptExecutionContext scriptContext, List<Object> arguments) throws IOException {
+        context.computer().storage().remove(path, "/");
+        return true;
+    }
+
+    private Object exists(AstraScriptExecutionContext scriptContext, List<Object> arguments) throws IOException {
+        return context.computer().storage().exists(path, "/");
     }
 
     private Object list(AstraScriptExecutionContext scriptContext, List<Object> arguments) throws IOException {

@@ -3,6 +3,7 @@ package com.encdata.astronautics.content.blocks.astra_computer.script;
 import com.encdata.astronautics.api.astra.AstraScriptExecutionContext;
 import com.encdata.astronautics.api.astra.AstraScriptModule;
 import com.encdata.astronautics.api.astra.AstraScriptModuleBuilder;
+import com.encdata.astronautics.api.astra.AstraScriptType;
 
 import java.io.IOException;
 import java.util.List;
@@ -10,20 +11,27 @@ import java.util.List;
 public final class OsScriptModule implements AstraScriptModule {
     @Override
     public void register(AstraScriptModuleBuilder builder) {
-        builder.registerFunction("ReadFile", this::readFile);
-        builder.registerFunction("Readfile", this::readFile);
-        builder.registerFunction("WriteFile", this::writeFile);
-        builder.registerFunction("ListFiles", this::listFiles);
-        builder.registerFunction("OpenFile", this::openFile);
-        builder.registerFunction("Exists", this::exists);
-        builder.registerFunction("IsDirectory", this::isDirectory);
-        builder.registerFunction("MakeDirectory", this::makeDirectory);
-        builder.registerFunction("Remove", this::remove);
-        builder.registerFunction("CurrentDirectory", this::currentDirectory);
-        builder.registerFunction("ChangeDirectory", this::changeDirectory);
-        builder.registerFunction("UsedBytes", this::usedBytes);
-        builder.registerFunction("FileCount", this::fileCount);
-        builder.registerFunction("WhoAmI", (context, arguments) -> "Root");
+        builder.registerFunction("ReadFile", "ReadFile(path: string) -> string", this::readFile, AstraScriptType.STRING);
+        builder.registerFunction("Readfile", "Readfile(path: string) -> string", this::readFile, AstraScriptType.STRING);
+        builder.registerFunction("WriteFile", "WriteFile(path: string, text: string) -> boolean", this::writeFile, AstraScriptType.BOOLEAN);
+        builder.registerFunction("ListFiles", "ListFiles([path: string]) -> table<file>", this::listFiles,
+                AstraScriptType.tableOf(AstraScriptType.named("file")));
+        builder.registerFunction("OpenFile", "OpenFile(path: string) -> file", this::openFile,
+                AstraScriptType.named("file"));
+        builder.registerFunction("Exists", "Exists(path: string) -> boolean", this::exists, AstraScriptType.BOOLEAN);
+        builder.registerFunction("IsDirectory", "IsDirectory(path: string) -> boolean", this::isDirectory,
+                AstraScriptType.BOOLEAN);
+        builder.registerFunction("MakeDirectory", "MakeDirectory(path: string, [parents: boolean]) -> boolean",
+                this::makeDirectory, AstraScriptType.BOOLEAN);
+        builder.registerFunction("Remove", "Remove(path: string) -> boolean", this::remove, AstraScriptType.BOOLEAN);
+        builder.registerFunction("CurrentDirectory", "CurrentDirectory() -> string", this::currentDirectory,
+                AstraScriptType.STRING);
+        builder.registerFunction("ChangeDirectory", "ChangeDirectory(path: string) -> string",
+                this::changeDirectory, AstraScriptType.STRING);
+        builder.registerFunction("UsedBytes", "UsedBytes() -> number", this::usedBytes, AstraScriptType.NUMBER);
+        builder.registerFunction("FileCount", "FileCount() -> number", this::fileCount, AstraScriptType.NUMBER);
+        builder.registerFunction("WhoAmI", "WhoAmI() -> string", (context, arguments) -> "Root",
+                AstraScriptType.STRING);
     }
 
     private Object readFile(AstraScriptExecutionContext context, List<Object> arguments)

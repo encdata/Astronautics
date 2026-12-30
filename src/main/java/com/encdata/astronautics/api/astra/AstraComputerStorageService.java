@@ -26,6 +26,7 @@ public final class AstraComputerStorageService {
     private final Path root;
     private final Path home;
     private final Path terminalData;
+    private Long cachedUsedBytes;
 
     public AstraComputerStorageService(ServerLevel level, int computerId) {
         if (computerId <= 0) throw new IllegalArgumentException("computer id must be positive");
@@ -36,7 +37,7 @@ public final class AstraComputerStorageService {
         terminalData = root.getParent().resolve(computerId + ".AstroTerminalData");
     }
 
-    public void initialize() throws IOException {
+    public synchronized void initialize() throws IOException {
         Path computerRootParent = root.getParent();
         if (Files.isSymbolicLink(computerRootParent)) {
             throw new IOException("symbolic links are not supported");
@@ -50,6 +51,7 @@ public final class AstraComputerStorageService {
         Files.createDirectories(root.resolve(".config"));
         validate(root.resolve("logs"));
         Files.createDirectories(root.resolve("logs"));
+        refreshUsedBytes();
     }
 
     public int computerId() {
@@ -62,7 +64,7 @@ public final class AstraComputerStorageService {
         return Optional.of(NbtIo.readCompressed(terminalData, NbtAccounter.create(4_194_304L)));
     }
 
-    public void writeTerminalData(CompoundTag data) throws IOException {
+    public synchronized void writeTerminalData(CompoundTag data) throws IOException {
         Path parent = terminalData.getParent();
         if (Files.isSymbolicLink(parent)) throw new IOException("symbolic links are not supported");
         Files.createDirectories(parent);
@@ -71,8 +73,11 @@ public final class AstraComputerStorageService {
         try {
             NbtIo.writeCompressed(data, temporary);
             ensureComputerCapacity(terminalData, Files.size(temporary));
+            long previousSize = Files.isRegularFile(terminalData, LinkOption.NOFOLLOW_LINKS)
+                    ? Files.size(terminalData) : 0L;
             Files.move(temporary, terminalData, StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE);
+            recordSizeChange(previousSize, Files.size(terminalData));
         } finally {
             Files.deleteIfExists(temporary);
         }
@@ -102,11 +107,16 @@ public final class AstraComputerStorageService {
         return Files.size(resolve(pathText, workingDirectory));
     }
 
-    public long usedBytes() throws IOException {
-        return usage().usedBytes();
+    public synchronized long usedBytes() throws IOException {
+        if (cachedUsedBytes == null) refreshUsedBytes();
+        return cachedUsedBytes;
     }
 
-    public StorageUsage usage() throws IOException {
+    public synchronized StorageUsage usage() throws IOException {
+        return refreshUsedBytes();
+    }
+
+    private StorageUsage refreshUsedBytes() throws IOException {
         long usedBytes = 0L;
         long fileCount = 0L;
         try (Stream<Path> paths = Files.walk(root)) {
@@ -125,6 +135,7 @@ public final class AstraComputerStorageService {
             usedBytes += Files.size(terminalData);
             fileCount++;
         }
+        cachedUsedBytes = usedBytes;
         return new StorageUsage(usedBytes, fileCount);
     }
 
@@ -138,6 +149,26 @@ public final class AstraComputerStorageService {
         return List.copyOf(entries);
     }
 
+    public List<String> completePath(String pathText, String workingDirectory,
+                                     boolean directoriesOnly, String requiredSuffix) throws IOException {
+        int separator = pathText.lastIndexOf('/');
+        String parentText = separator < 0 ? "." : pathText.substring(0, separator + 1);
+        String namePrefix = separator < 0 ? pathText : pathText.substring(separator + 1);
+        Path directory = resolve(parentText, workingDirectory);
+        if (!Files.isDirectory(directory)) return List.of();
+        try (Stream<Path> paths = Files.list(directory)) {
+            return paths.filter(path -> !Files.isSymbolicLink(path))
+                    .filter(path -> Files.isDirectory(path) || !directoriesOnly)
+                    .filter(path -> path.getFileName().toString().startsWith(namePrefix))
+                    .filter(path -> requiredSuffix == null || Files.isDirectory(path)
+                            || path.getFileName().toString().endsWith(requiredSuffix))
+                    .limit(64)
+                    .map(path -> parentText + path.getFileName()
+                            + (Files.isDirectory(path) ? "/" : ""))
+                    .toList();
+        }
+    }
+
     public String readText(String pathText, String workingDirectory) throws IOException {
         Path path = resolve(pathText, workingDirectory);
         if (!Files.isRegularFile(path)) throw new IOException("not a file: " + pathText);
@@ -145,7 +176,7 @@ public final class AstraComputerStorageService {
         return Files.readString(path, StandardCharsets.UTF_8);
     }
 
-    public void writeText(String pathText, String workingDirectory, String content, boolean append)
+    public synchronized void writeText(String pathText, String workingDirectory, String content, boolean append)
             throws IOException {
         Path path = resolve(pathText, workingDirectory);
         long existingSize = Files.exists(path) ? Files.size(path) : 0L;
@@ -162,6 +193,7 @@ public final class AstraComputerStorageService {
             Files.writeString(path, content, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
         }
+        recordSizeChange(existingSize, Files.size(path));
     }
 
     public void makeDirectory(String pathText, String workingDirectory, boolean parents) throws IOException {
@@ -183,31 +215,38 @@ public final class AstraComputerStorageService {
         Files.createFile(path);
     }
 
-    public void copyFile(String sourceText, String destinationText, String workingDirectory) throws IOException {
+    public synchronized void copyFile(String sourceText, String destinationText, String workingDirectory)
+            throws IOException {
         Path source = resolve(sourceText, workingDirectory);
         if (!Files.isRegularFile(source)) throw new IOException("source is not a file");
         rejectOversized(source);
         Path destination = destinationPath(resolve(destinationText, workingDirectory), source);
         validate(destination);
+        long previousSize = Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)
+                ? Files.size(destination) : 0L;
         ensureComputerCapacity(destination, Files.size(source));
         Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING);
+        recordSizeChange(previousSize, Files.size(destination));
     }
 
-    public void move(String sourceText, String destinationText, String workingDirectory) throws IOException {
+    public synchronized void move(String sourceText, String destinationText, String workingDirectory)
+            throws IOException {
         Path source = resolve(sourceText, workingDirectory);
         if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) throw new IOException("source does not exist");
         if (isProtectedDirectory(source)) throw new IOException("refusing to move a protected directory");
         Path destination = destinationPath(resolve(destinationText, workingDirectory), source);
         Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+        cachedUsedBytes = null;
     }
 
-    public void remove(String pathText, String workingDirectory) throws IOException {
+    public synchronized void remove(String pathText, String workingDirectory) throws IOException {
         Path path = resolve(pathText, workingDirectory);
         if (isProtectedDirectory(path)) throw new IOException("refusing to remove a protected directory");
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("no such file or directory: " + pathText);
         }
         Files.delete(path);
+        cachedUsedBytes = null;
     }
 
     public static String promptPrefix(String workingDirectory) {
@@ -276,13 +315,18 @@ public final class AstraComputerStorageService {
     }
 
     private void ensureComputerCapacity(Path destination, long replacementSize) throws IOException {
-        long usedBytes = usedBytes();
+        if (cachedUsedBytes == null) refreshUsedBytes();
+        long usedBytes = cachedUsedBytes;
         if (Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
             usedBytes -= Files.size(destination);
         }
         if (usedBytes + replacementSize > MAX_COMPUTER_SIZE_BYTES) {
             throw new IOException("computer storage is full (10 MiB limit)");
         }
+    }
+
+    private void recordSizeChange(long previousSize, long nextSize) {
+        if (cachedUsedBytes != null) cachedUsedBytes += nextSize - previousSize;
     }
 
     public record Entry(String name, boolean directory) {

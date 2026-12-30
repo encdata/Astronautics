@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.encdata.astronautics.api.astra.AstraScriptExecutionContext;
 import com.encdata.astronautics.api.astra.AstraScriptModule;
 import com.encdata.astronautics.api.astra.AstraScriptModuleBuilder;
+import com.encdata.astronautics.api.astra.AstraScriptType;
 import com.encdata.astronautics.api.astra.AstraScriptValues;
 import com.encdata.astronautics.content.blocks.ship_computation_module.ShipComputationModuleBlockEntity;
 import dev.ryanhcode.sable.Sable;
@@ -19,17 +20,33 @@ import org.joml.Vector3d;
 public final class ShipModuleScriptModule implements AstraScriptModule {
     @Override
     public void register(AstraScriptModuleBuilder builder) {
-        builder.registerFunction("SetVelocity", this::setVelocity);
-        builder.registerFunction("SetWorldVelocity", this::setWorldVelocity);
-        builder.registerFunction("GetVelocity", this::getVelocity);
-        builder.registerFunction("GetTargetVelocity", this::getTargetVelocity);
-        builder.registerFunction("HasVelocityTarget", this::hasVelocityTarget);
-        builder.registerFunction("ClearVelocity", this::clearVelocity);
-        builder.registerFunction("SetRotationVelocity", this::setRotationVelocity);
-        builder.registerFunction("GetRotationVelocity", this::getRotationVelocity);
-        builder.registerFunction("GetTargetRotationVelocity", this::getTargetRotationVelocity);
-        builder.registerFunction("HasRotationVelocityTarget", this::hasRotationVelocityTarget);
-        builder.registerFunction("ClearRotationVelocity", this::clearRotationVelocity);
+        builder.registerFunction("SetVelocity", "SetVelocity(x: number, y: number, z: number) -> boolean",
+                this::setVelocity, AstraScriptType.BOOLEAN);
+        builder.registerFunction("SetWorldVelocity",
+                "SetWorldVelocity(x: number, y: number, z: number) -> boolean", this::setWorldVelocity,
+                AstraScriptType.BOOLEAN);
+        builder.registerFunction("GetVelocity", "GetVelocity() -> number, number, number", this::getVelocity,
+                AstraScriptType.NUMBER, AstraScriptType.NUMBER, AstraScriptType.NUMBER);
+        builder.registerFunction("GetTargetVelocity", "GetTargetVelocity() -> number, number, number",
+                this::getTargetVelocity, AstraScriptType.NUMBER, AstraScriptType.NUMBER, AstraScriptType.NUMBER);
+        builder.registerFunction("HasVelocityTarget", "HasVelocityTarget() -> boolean", this::hasVelocityTarget,
+                AstraScriptType.BOOLEAN);
+        builder.registerFunction("ClearVelocity", "ClearVelocity() -> boolean", this::clearVelocity,
+                AstraScriptType.BOOLEAN);
+        builder.registerFunction("SetRotationVelocity",
+                "SetRotationVelocity(x: number, y: number, z: number) -> boolean", this::setRotationVelocity,
+                AstraScriptType.BOOLEAN);
+        builder.registerFunction("GetRotationVelocity",
+                "GetRotationVelocity() -> number, number, number", this::getRotationVelocity,
+                AstraScriptType.NUMBER, AstraScriptType.NUMBER, AstraScriptType.NUMBER);
+        builder.registerFunction("GetTargetRotationVelocity",
+                "GetTargetRotationVelocity() -> number, number, number",
+                this::getTargetRotationVelocity, AstraScriptType.NUMBER, AstraScriptType.NUMBER,
+                AstraScriptType.NUMBER);
+        builder.registerFunction("HasRotationVelocityTarget", "HasRotationVelocityTarget() -> boolean",
+                this::hasRotationVelocityTarget, AstraScriptType.BOOLEAN);
+        builder.registerFunction("ClearRotationVelocity", "ClearRotationVelocity() -> boolean",
+                this::clearRotationVelocity, AstraScriptType.BOOLEAN);
     }
 
     private Object setVelocity(AstraScriptExecutionContext context, List<Object> arguments) throws IOException {

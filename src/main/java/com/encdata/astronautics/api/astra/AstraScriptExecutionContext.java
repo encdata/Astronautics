@@ -42,13 +42,19 @@ public final class AstraScriptExecutionContext {
 
     public double numberArgument(List<Object> arguments, int index, String usage) {
         Object value = argument(arguments, index, usage);
-        if (value instanceof Double number) return number;
+        if (value instanceof Number number) return number.doubleValue();
         throw new IllegalArgumentException("expected a number");
     }
 
     public AstraScriptTable tableArgument(List<Object> arguments, int index, String usage) {
         Object value = argument(arguments, index, usage);
         if (value instanceof AstraScriptTable table) return table;
+        throw new IllegalArgumentException("expected a table");
+    }
+
+    public AstraScriptBaseTable baseTableArgument(List<Object> arguments, int index, String usage) {
+        Object value = argument(arguments, index, usage);
+        if (value instanceof AstraScriptBaseTable table) return table;
         throw new IllegalArgumentException("expected a table");
     }
 

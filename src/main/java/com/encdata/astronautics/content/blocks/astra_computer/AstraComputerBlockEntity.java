@@ -125,7 +125,9 @@ public final class AstraComputerBlockEntity extends BlockEntity {
         if (shipModuleId != null) tag.putUUID("ShipModuleId", shipModuleId);
         if (level instanceof ServerLevel serverLevel && computerId > 0) {
             try {
-                new AstraComputerStorageService(serverLevel, computerId).writeTerminalData(session.save());
+                AstraComputerStorageService storageService = storage != null
+                        ? storage : new AstraComputerStorageService(serverLevel, computerId);
+                storageService.writeTerminalData(session.save());
             } catch (IOException exception) {
                 Astronautics.LOGGER.error("could not save astra computer {} session", computerId, exception);
             }

@@ -8,6 +8,7 @@ import com.encdata.astronautics.api.astra.AstraComputerApplicationResult;
 import com.encdata.astronautics.api.astra.AstronauticsAstraApi;
 import com.encdata.astronautics.content.blocks.astra_computer.script.AstraScriptEngine;
 import com.encdata.astronautics.network.AstraComputerApplicationPayload;
+import com.encdata.astronautics.network.AstraComputerCompletionPayload;
 import com.encdata.astronautics.network.AstraComputerOutputPayload;
 import com.encdata.astronautics.network.AstraComputerScriptScreenPayload;
 import net.minecraft.core.BlockPos;
@@ -88,6 +89,18 @@ public final class AstraComputerMenu extends AbstractContainerMenu {
             sendApplicationToViewers(serverLevel, snapshot.applicationId(), snapshot.applicationState(),
                     false, true);
         }
+    }
+
+    public void completeCommand(ServerPlayer player, String commandLine, int cursor) {
+        if (player.containerMenu != this || !stillValid(player) || !(level instanceof ServerLevel serverLevel)) return;
+        if (cursor < 0 || cursor > commandLine.length()
+                || !(level.getBlockEntity(pos) instanceof AstraComputerBlockEntity computer)) return;
+        computer.boot(serverLevel);
+        if (!computer.isBooted() || computer.session().applicationId() != null) return;
+        List<String> candidates = computer.session().shell().complete(computer.storage(),
+                computer.session().workingDirectory(), commandLine, cursor);
+        PacketDistributor.sendToPlayer(player,
+                new AstraComputerCompletionPayload(containerId, commandLine, cursor, candidates));
     }
 
     public void cancelScript(ServerPlayer player) {

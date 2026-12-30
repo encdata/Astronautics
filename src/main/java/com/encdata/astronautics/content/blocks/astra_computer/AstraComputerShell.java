@@ -22,6 +22,105 @@ import java.util.function.Consumer;
 public final class AstraComputerShell {
     public static final int MAX_COMMAND_LENGTH = 512;
 
+    public List<String> complete(AstraComputerStorageService storage, String workingDirectory,
+                                 String commandLine, int cursor) {
+        if (cursor != commandLine.length() || cursor > MAX_COMMAND_LENGTH) return List.of();
+        int tokenStart = 0;
+        char quote = 0;
+        for (int index = 0; index < cursor; index++) {
+            char character = commandLine.charAt(index);
+            if (quote != 0) {
+                if (character == quote) quote = 0;
+            } else if (character == '\'' || character == '"') {
+                if (index == tokenStart) tokenStart = index + 1;
+                quote = character;
+            } else if (Character.isWhitespace(character)) {
+                tokenStart = index + 1;
+            }
+        }
+
+        String prefix = commandLine.substring(tokenStart, cursor);
+        String beforeToken = commandLine.substring(0, tokenStart);
+        boolean closeQuote = quote != 0;
+        List<String> previousTokens;
+        try {
+            String tokenBoundary = closeQuote ? beforeToken.substring(0, beforeToken.length() - 1) : beforeToken;
+            previousTokens = tokenize(tokenBoundary);
+        } catch (IllegalArgumentException exception) {
+            return List.of();
+        }
+        String insertionPrefix = beforeToken;
+        if (previousTokens.isEmpty()) {
+            List<String> names = new ArrayList<>();
+            for (AstronauticsAstraApi.RegisteredCommand registered : AstronauticsAstraApi.commands()) {
+                addCommandName(names, registered.id().getPath(), prefix);
+                for (String alias : registered.command().aliases()) addCommandName(names, alias, prefix);
+            }
+            for (AstronauticsAstraApi.RegisteredApplication registered : AstronauticsAstraApi.applications()) {
+                addCommandName(names, registered.id().getPath(), prefix);
+            }
+            return names.stream().distinct().sorted().limit(64).toList();
+        }
+
+        String commandName = previousTokens.getFirst();
+        List<AstronauticsAstraApi.RegisteredCommand> commands = AstronauticsAstraApi.commandsNamed(commandName);
+        List<AstronauticsAstraApi.RegisteredApplication> applications =
+                AstronauticsAstraApi.applicationsNamed(commandName);
+        if (commands.size() + applications.size() != 1) return List.of();
+        String usage = commands.isEmpty()
+                ? applications.getFirst().application().usage()
+                : commands.getFirst().command().usage();
+        int argumentIndex = previousTokens.size() - 1;
+        List<String> optionCandidates = optionCandidates(usage, prefix, insertionPrefix);
+        if (prefix.startsWith("-")) return optionCandidates;
+        String usageArgument = usageArgument(usage, argumentIndex);
+        if (usageArgument == null) return optionCandidates;
+        String normalized = usageArgument.toLowerCase(java.util.Locale.ROOT);
+        if (!normalized.contains("file") && !normalized.contains("path")
+                && !normalized.contains("directory") && !normalized.contains("source")
+                && !normalized.contains("destination")) return optionCandidates;
+
+        boolean directoriesOnly = normalized.contains("directory") && !normalized.contains("file");
+        String requiredSuffix = normalized.contains(".lua") ? ".lua" : null;
+        try {
+            List<String> paths = storage.completePath(prefix, workingDirectory, directoriesOnly, requiredSuffix);
+            List<String> completed = new ArrayList<>(optionCandidates);
+            for (String path : paths) {
+                String value = path;
+                if (closeQuote) value += quote;
+                else if (value.chars().anyMatch(Character::isWhitespace)) value = "\"" + value + "\"";
+                completed.add(insertionPrefix + value + (path.endsWith("/") ? "" : " "));
+            }
+            return completed;
+        } catch (IOException | IllegalArgumentException exception) {
+            return List.of();
+        }
+    }
+
+    private static void addCommandName(List<String> names, String name, String prefix) {
+        if (name.startsWith(prefix)) names.add(name + " ");
+    }
+
+    private static List<String> optionCandidates(String usage, String prefix, String insertionPrefix) {
+        List<String> options = new ArrayList<>();
+        for (String argument : usage.split("\\s+")) {
+            if (!argument.startsWith("[-") || !argument.endsWith("]")) continue;
+            String choices = argument.substring(2, argument.length() - 1);
+            for (String option : choices.split("\\|")) {
+                if (option.startsWith(prefix)) options.add(insertionPrefix + option + " ");
+            }
+        }
+        return options;
+    }
+
+    private static String usageArgument(String usage, int argumentIndex) {
+        List<String> arguments = new ArrayList<>(List.of(usage.split("\\s+")));
+        if (!arguments.isEmpty()) arguments.removeFirst();
+        arguments.removeIf(argument -> argument.startsWith("[-"));
+        if (arguments.isEmpty() || argumentIndex < 0) return null;
+        return arguments.get(Math.min(argumentIndex, arguments.size() - 1));
+    }
+
     public AstraComputerCommandResult execute(ServerLevel level, ServerPlayer player, BlockPos computerPosition,
                                               int computerId, AstraComputerStorageService storage,
                                               String workingDirectory, String commandLine) {
@@ -54,6 +153,7 @@ public final class AstraComputerShell {
             return AstraComputerCommandResult.error(workingDirectory, "command is too long");
         }
 
+        String usage = null;
         try {
             Objects.requireNonNull(completion, "completion");
             Objects.requireNonNull(streamOutput, "streamOutput");
@@ -75,6 +175,7 @@ public final class AstraComputerShell {
             }
             if (!applications.isEmpty()) {
                 AstronauticsAstraApi.RegisteredApplication application = applications.getFirst();
+                usage = application.application().usage();
                 AstraComputerApplicationContext context = new AstraComputerApplicationContext(level,
                         computerPosition, computerId, player, storage, arguments, workingDirectory);
                 return AstraComputerCommandResult.launch(workingDirectory, application.id(),
@@ -83,6 +184,7 @@ public final class AstraComputerShell {
             AstraComputerCommandContext context = new AstraComputerCommandContext(level, computerPosition,
                     computerId, player, storage, resolvedCommandName, arguments, workingDirectory);
             AstraComputerCommand command = matches.getFirst().command();
+            usage = command.usage();
             if (command instanceof AstraComputerAsyncCommand asyncCommand) {
                 if (!allowAsync) {
                     return AstraComputerCommandResult.error(workingDirectory,
@@ -93,8 +195,8 @@ public final class AstraComputerShell {
                 AtomicReference<AstraComputerCommandResult> earlyResult = new AtomicReference<>();
                 asyncCommand.executeAsync(context, streamOutput, result -> {
                     if (!completed.compareAndSet(false, true)) return;
-                    AstraComputerCommandResult validated =
-                            validateResult(storage, workingDirectory, resolvedCommandName, result);
+                    AstraComputerCommandResult validated = withUsage(
+                            validateResult(storage, workingDirectory, resolvedCommandName, result), command.usage());
                     if (!commandReturned.get()) {
                         earlyResult.set(validated);
                         if (!commandReturned.get()) return;
@@ -112,10 +214,29 @@ public final class AstraComputerShell {
                 }
                 return AstraComputerCommandResult.pending(workingDirectory, "");
             }
-            return validateResult(storage, workingDirectory, resolvedCommandName, command.execute(context));
+            return withUsage(validateResult(storage, workingDirectory, resolvedCommandName,
+                    command.execute(context)), usage);
         } catch (IOException | IllegalArgumentException exception) {
-            return AstraComputerCommandResult.error(workingDirectory, message(exception));
+            return errorWithUsage(workingDirectory, message(exception), usage);
         }
+    }
+
+    private static AstraComputerCommandResult withUsage(AstraComputerCommandResult result, String usage) {
+        if (usage == null || result.output().isEmpty()) return result;
+        String message = result.output().getFirst().toLowerCase(java.util.Locale.ROOT);
+        if (!message.contains("expected") && !message.contains("unexpected argument")
+                && !message.contains("unsupported option")) return result;
+        List<String> output = new ArrayList<>(result.output());
+        output.add("usage: " + usage);
+        return new AstraComputerCommandResult(result.workingDirectory(), output, result.clearTerminal(),
+                result.applicationId(), result.applicationState());
+    }
+
+    private static AstraComputerCommandResult errorWithUsage(String workingDirectory, String message,
+                                                              String usage) {
+        return usage == null ? AstraComputerCommandResult.error(workingDirectory, message)
+                : new AstraComputerCommandResult(workingDirectory,
+                List.of(message, "usage: " + usage), false, null, new net.minecraft.nbt.CompoundTag());
     }
 
     private static AstraComputerCommandResult validateResult(AstraComputerStorageService storage,

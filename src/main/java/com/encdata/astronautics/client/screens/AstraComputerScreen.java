@@ -2,12 +2,15 @@ package com.encdata.astronautics.client.screens;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.encdata.astronautics.api.astra.AstraComputerStorageService;
+import com.encdata.astronautics.api.astra.AstronauticsAstraApi;
 import com.encdata.astronautics.api.astra.client.AstraComputerApplicationClient;
 import com.encdata.astronautics.api.astra.client.AstraComputerApplicationClientRegistry;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerMenu;
 import com.encdata.astronautics.network.AstraComputerApplicationInputPayload;
 import com.encdata.astronautics.network.AstraComputerApplicationPayload;
 import com.encdata.astronautics.network.AstraComputerCommandPayload;
+import com.encdata.astronautics.network.AstraComputerCompletionPayload;
+import com.encdata.astronautics.network.AstraComputerCompletionRequestPayload;
 import com.encdata.astronautics.network.AstraComputerCancelScriptPayload;
 import com.encdata.astronautics.network.AstraComputerOutputPayload;
 import com.encdata.astronautics.network.AstraComputerScriptInputPayload;
@@ -72,6 +75,12 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
     private int scriptInputHeartbeat;
     private long nextApplicationInputSequence;
     private String pendingInput = "";
+    private List<String> completionCandidates = List.of();
+    private String completionRequestLine = "";
+    private int completionRequestCursor;
+    private int completionIndex = -1;
+    private String usageHintInput;
+    private String cachedUsageHint;
     private boolean resizing;
     private double resizeStartX;
     private double resizeStartY;
@@ -213,6 +222,12 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
         }
         graphics.drawString(font, Component.literal(promptText()), 11,
                 imageHeight - 26, BLACK_SCREEN.text(), false);
+        String hint = usageHint();
+        if (!hint.isEmpty()) {
+            FormattedCharSequence hintText = font.split(
+                    Component.literal(hint), Math.max(1, imageWidth - 24)).getFirst();
+            graphics.drawString(font, hintText, 11, imageHeight - 39, 0xFF777777, false);
+        }
         drawScrollbar(graphics, visible);
     }
 
@@ -235,6 +250,11 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
             return true;
         }
         if (scriptRunning && keyCode != GLFW.GLFW_KEY_ESCAPE) return true;
+        if (keyCode == GLFW.GLFW_KEY_TAB && commandInput.isFocused()) {
+            completeCommand();
+            return true;
+        }
+        clearCompletionCycle();
         if (keyCode == GLFW.GLFW_KEY_C && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
             String selection = selectedText();
             if (!selection.isEmpty()) {
@@ -273,6 +293,7 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
+        clearCompletionCycle();
         return applicationClient != null && applicationClient.charTyped(codePoint, modifiers)
                 || super.charTyped(codePoint, modifiers);
     }
@@ -388,6 +409,19 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
         updateInputPosition();
     }
 
+    public void receiveCompletion(AstraComputerCompletionPayload payload) {
+        if (payload.menuId() != menu.containerId || !payload.commandLine().equals(completionRequestLine)
+                || payload.cursor() != completionRequestCursor || commandInput == null
+                || !commandInput.getValue().equals(payload.commandLine())
+                || commandInput.getCursorPosition() != payload.cursor()) return;
+        completionCandidates = payload.candidates();
+        completionIndex = completionCandidates.isEmpty() ? -1 : 0;
+        if (completionIndex >= 0) {
+            commandInput.setValue(completionCandidates.getFirst());
+            commandInput.moveCursorToEnd(false);
+        }
+    }
+
     public int menuId() {
         return menu.containerId;
     }
@@ -488,6 +522,62 @@ public final class AstraComputerScreen extends AbstractContainerScreen<AstraComp
 
     private String promptText() {
         return scriptRunning ? promptPrefix() + " running  ctrl+c to stop" : promptPrefix();
+    }
+
+    private void completeCommand() {
+        String commandLine = commandInput.getValue();
+        if (completionIndex >= 0 && completionCandidates.contains(commandLine)) {
+            completionIndex = (completionIndex + 1) % completionCandidates.size();
+            commandInput.setValue(completionCandidates.get(completionIndex));
+            commandInput.moveCursorToEnd(false);
+            return;
+        }
+        completionCandidates = List.of();
+        completionIndex = -1;
+        completionRequestLine = commandLine;
+        completionRequestCursor = commandInput.getCursorPosition();
+        PacketDistributor.sendToServer(new AstraComputerCompletionRequestPayload(
+                menu.containerId, completionRequestLine, completionRequestCursor));
+    }
+
+    private void clearCompletionCycle() {
+        completionCandidates = List.of();
+        completionIndex = -1;
+    }
+
+    private String usageHint() {
+        String input = commandInput == null ? "" : commandInput.getValue().stripLeading();
+        if (input.equals(usageHintInput)) return cachedUsageHint;
+        usageHintInput = input;
+        cachedUsageHint = findUsageHint(input);
+        return cachedUsageHint;
+    }
+
+    private String findUsageHint(String input) {
+        if (input.isBlank()) return "";
+        int separator = input.indexOf(' ');
+        String name = separator < 0 ? input : input.substring(0, separator);
+        List<AstronauticsAstraApi.RegisteredCommand> commands = AstronauticsAstraApi.commandsNamed(name);
+        List<AstronauticsAstraApi.RegisteredApplication> applications =
+                AstronauticsAstraApi.applicationsNamed(name);
+        if (!commands.isEmpty() || !applications.isEmpty()) {
+            List<String> usages = new ArrayList<>();
+            commands.forEach(command -> usages.add(command.command().usage()));
+            applications.forEach(application -> usages.add(application.application().usage()));
+            return String.join("  ", usages);
+        }
+        if (separator < 0) {
+            List<String> matches = new ArrayList<>();
+            AstronauticsAstraApi.commands().stream()
+                    .filter(command -> command.id().getPath().startsWith(name)
+                            || command.command().aliases().stream().anyMatch(alias -> alias.startsWith(name)))
+                    .limit(3).forEach(command -> matches.add(command.command().usage()));
+            AstronauticsAstraApi.applications().stream()
+                    .filter(application -> application.id().getPath().startsWith(name))
+                    .limit(3).forEach(application -> matches.add(application.application().usage()));
+            if (!matches.isEmpty()) return "tab  " + String.join("  ", matches);
+        }
+        return "";
     }
 
     private void updateInputPosition() {
