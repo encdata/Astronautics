@@ -19,8 +19,12 @@ public final class AstronauticsMixinPlugin implements IMixinConfigPlugin {
     private static final Set<String> VANILLA_CHUNK_MIXINS = Set.of(
             "com.encdata.astronautics.mixin.SpaceChunkMapMixin",
             "com.encdata.astronautics.mixin.SpacePlayerChunkSenderMixin");
+    private static final Set<String> DISTANT_HORIZONS_MIXINS = Set.of(
+            "com.encdata.astronautics.mixin.DistantHorizonsCloudMixin",
+            "com.encdata.astronautics.mixin.DistantHorizonsLodMixin");
     private static final String MOONRISE_MOD_ID = "moonrise";
     private static final String C2ME_MOD_ID = "c2me";
+    private static final String DISTANT_HORIZONS_MOD_ID = "distanthorizons";
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
@@ -36,6 +40,9 @@ public final class AstronauticsMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.equals(C2ME_EMPTY_CHUNK_MIXIN)) {
             return FMLLoader.getLoadingModList().getModFileById(C2ME_MOD_ID) != null;
+        }
+        if (DISTANT_HORIZONS_MIXINS.contains(mixinClassName)) {
+            return FMLLoader.getLoadingModList().getModFileById(DISTANT_HORIZONS_MOD_ID) != null;
         }
         return true;
     }
