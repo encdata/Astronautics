@@ -34,12 +34,13 @@ public final class StabilizingThrusterSystem {
         Vector3dc centerOfMass = massData.getCenterOfMass();
         double inverseMass = massData.getInverseMass();
         if (centerOfMass == null || !(inverseMass > 0.0) || !Double.isFinite(inverseMass)) return;
+        double mass = Math.max(1.0, massData.getMass());
 
         List<StabilizingThrusterBlockEntity> thrusters = new ArrayList<>();
         ShipComputationModuleBlockEntity computer = null;
         ShipComputationModuleBlockEntity velocityController = null;
         for (var actor : subLevel.getPlot().getBlockEntityActors()) {
-            if (actor instanceof StabilizingThrusterBlockEntity thruster && thruster.isActive()) {
+            if (actor instanceof StabilizingThrusterBlockEntity thruster) {
                 thrusters.add(thruster);
             } else if (actor instanceof ShipComputationModuleBlockEntity candidate) {
                 if (computer == null || candidate.getBlockPos().asLong() < computer.getBlockPos().asLong()) {
@@ -53,7 +54,6 @@ public final class StabilizingThrusterSystem {
             }
         }
         if (thrusters.isEmpty()) return;
-        thrusters.sort(Comparator.comparingLong(thruster -> thruster.getBlockPos().asLong()));
 
         if (velocityController != null) computer = velocityController;
         ShipComputationModuleMode mode = computer == null ? ShipComputationModuleMode.BOTH : computer.mode();
@@ -66,7 +66,7 @@ public final class StabilizingThrusterSystem {
                     thruster.getBlockPos().getY() + 0.5, thruster.getBlockPos().getZ() + 0.5);
             Vector3d direction = thruster.forceDirection();
             Vector3d offset = position.sub(centerOfMass, new Vector3d());
-            double maximumImpulse = thruster.maximumImpulse(subLevel, timeStep);
+            double maximumImpulse = thruster.maximumImpulse(mass, timeStep);
             if (!(maximumImpulse > 0.0) || !Double.isFinite(maximumImpulse)) continue;
 
             Vector3d angularPerImpulse = massData.getInverseInertiaTensor()
@@ -76,6 +76,7 @@ public final class StabilizingThrusterSystem {
             characteristicRadius = Math.max(characteristicRadius, offset.length());
         }
         if (nozzles.isEmpty()) return;
+        nozzles.sort(Comparator.comparingLong(nozzle -> nozzle.thruster.getBlockPos().asLong()));
 
         Vector3d linearVelocity = subLevel.logicalPose().orientation()
                 .transformInverse(handle.getLinearVelocity(new Vector3d()));
@@ -129,6 +130,10 @@ public final class StabilizingThrusterSystem {
         Vector3d remainingAngular = dampenRotation ? angularVelocity.negate(new Vector3d()) : new Vector3d();
         double linearWeight = dampenPosition ? 1.0 : 0.0;
         double angularWeight = dampenRotation ? angularWeightSquared : 0.0;
+        for (NozzleResponse nozzle : nozzles) {
+            nozzle.denominator = linearWeight * nozzle.linearPerImpulse.lengthSquared()
+                    + angularWeight * nozzle.angularPerImpulse.lengthSquared();
+        }
         allocate(nozzles, remainingLinear, remainingAngular, linearWeight, angularWeight, null);
 
         QueuedForceGroup group = subLevel.getOrCreateQueuedForceGroup(AstronauticsForceGroups.THRUST.get());
@@ -147,8 +152,7 @@ public final class StabilizingThrusterSystem {
             boolean changed = false;
             for (int nozzleIndex = 0; nozzleIndex < nozzles.size(); nozzleIndex++) {
                 NozzleResponse nozzle = nozzles.get(nozzleIndex);
-                double denominator = linearWeight * nozzle.linearPerImpulse.lengthSquared()
-                        + angularWeight * nozzle.angularPerImpulse.lengthSquared();
+                double denominator = nozzle.denominator;
                 if (!(denominator > MIN_DENOMINATOR) || !Double.isFinite(denominator)) continue;
 
                 double numerator = linearWeight * nozzle.linearPerImpulse.dot(remainingLinear)
@@ -175,6 +179,7 @@ public final class StabilizingThrusterSystem {
         private final Vector3d linearPerImpulse;
         private final Vector3d angularPerImpulse;
         private final double maximumImpulse;
+        private double denominator;
         private double impulse;
 
         private NozzleResponse(StabilizingThrusterBlockEntity thruster, Vector3d position, Vector3d direction,

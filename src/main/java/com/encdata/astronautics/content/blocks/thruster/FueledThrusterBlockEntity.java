@@ -3,7 +3,6 @@ package com.encdata.astronautics.content.blocks.thruster;
 import com.encdata.astronautics.content.blocks.engine.ExhaustEffects;
 import com.encdata.astronautics.api.thruster.ThrusterFuel;
 import com.encdata.astronautics.registry.AstronauticsFluids;
-import com.encdata.astronautics.registry.client.AstronauticsParticles;
 import com.encdata.astronautics.registry.client.AstronauticsSounds;
 import com.encdata.astronautics.space.ThrusterFuelSupport;
 import net.minecraft.core.BlockPos;
@@ -42,7 +41,6 @@ public abstract class FueledThrusterBlockEntity extends BlockEntity {
     protected int warmupTicks;
     protected double fuelRemainder;
     protected long nextLoopSoundTick;
-    private final ExhaustEffects.EmitterState exhaustEmitter = new ExhaustEffects.EmitterState();
 
     protected FueledThrusterBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -55,33 +53,25 @@ public abstract class FueledThrusterBlockEntity extends BlockEntity {
     }
 
     protected boolean isCommanded() {
-        return level != null && !level.isClientSide && redstonePower() > 0.0
-                && ThrusterFuelSupport.isValid(fuelTank, THRUSTER_TIER);
+        return level != null && !level.isClientSide && commandedFuel(redstonePower()) != null;
     }
 
-    protected boolean updateWarmup() {
-        if (level instanceof ServerLevel serverLevel) sampleExhaust(serverLevel);
-        if (!isCommanded()) {
+    protected ThrusterFuel commandedFuel(double power) {
+        if (!(power > 0.0) || fuelTank.isEmpty() || !AstronauticsFluids.isFuel(fuelTank.getFluid().getFluid())) {
+            return null;
+        }
+        ThrusterFuel fuel = fuelData();
+        return fuel.requiredThrusterTier() <= THRUSTER_TIER ? fuel : null;
+    }
+
+    protected boolean updateWarmup(double power, @Nullable ThrusterFuel fuel) {
+        if (!(power > 0.0) || fuel == null || fuel.requiredThrusterTier() > THRUSTER_TIER) {
             warmupTicks = Math.max(0, warmupTicks - WARMUP_DECAY);
             nextLoopSoundTick = 0;
-            exhaustEmitter.resetEmission();
             return false;
         }
         warmupTicks = Math.min(WARMUP_TIME, warmupTicks + 1);
         return true;
-    }
-
-    private void sampleExhaust(ServerLevel level) {
-        Direction exhaust = getBlockDirection();
-        ExhaustEffects.sample(level, worldPosition, exhaustPosition(),
-                new net.minecraft.world.phys.Vec3(exhaust.getStepX(), exhaust.getStepY(), exhaust.getStepZ()),
-                exhaustEmitter);
-    }
-
-    protected net.minecraft.world.phys.Vec3 exhaustPosition() {
-        Direction exhaust = getBlockDirection();
-        return net.minecraft.world.phys.Vec3.atCenterOf(worldPosition).add(exhaust.getStepX() * 0.58,
-                exhaust.getStepY() * 0.58, exhaust.getStepZ() * 0.58);
     }
 
     public boolean isActive() {
@@ -96,31 +86,23 @@ public abstract class FueledThrusterBlockEntity extends BlockEntity {
         return ThrusterFuelSupport.fuel(fuelTank);
     }
 
-    protected void emitExhaust(Level level, double intensity, boolean intermittent) {
+    protected void emitExhaust(Level level, double power, double intensity, boolean intermittent, boolean active) {
         if (!(level instanceof ServerLevel serverLevel)) return;
         if (intermittent && level.getRandom().nextDouble() > intensity) {
-            exhaustEmitter.resetEmission();
             return;
         }
 
         float startupProgress = warmupTicks / (float) WARMUP_TIME;
-        double power = Math.max(0.15, redstonePower()) * startupProgress;
-        Direction exhaust = getBlockDirection();
+        double exhaustPower = Math.max(0.15, power) * startupProgress;
+        ExhaustEffects.emit(serverLevel, worldPosition, getBlockDirection(),
+                exhaustPower * intensity, 0.5, startupProgress);
 
-        ExhaustEffects.emit(serverLevel, worldPosition,
-                exhaustPosition(),
-                new net.minecraft.world.phys.Vec3(exhaust.getStepX(), exhaust.getStepY(), exhaust.getStepZ()),
-                power * intensity, 0.5, startupProgress, exhaustEmitter);
-
-        if (isActive() && level.getGameTime() >= nextLoopSoundTick) {
+        if (active && level.getGameTime() >= nextLoopSoundTick) {
             level.playSound(null, worldPosition, AstronauticsSounds.THRUSTER_LOOP.get(), SoundSource.BLOCKS,
-                    (float) ((0.35 + power * 0.35) * intensity), (float) (0.85 + power * 0.15));
+                    (float) ((0.35 + exhaustPower * 0.35) * intensity),
+                    (float) (0.85 + exhaustPower * 0.15));
             nextLoopSoundTick = level.getGameTime() + LOOP_SOUND_INTERVAL;
         }
-    }
-
-    protected void resetExhaustTrail() {
-        exhaustEmitter.resetEmission();
     }
 
     @Override

@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.particle.ParticleSubLevelKickable;
 import dev.ryanhcode.sable.mixinterface.particle.ParticleExtension;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import com.encdata.astronautics.space.SpaceConstants;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleProvider;
@@ -29,6 +30,7 @@ public class ExhaustPlumeParticle extends TextureSheetParticle implements Partic
     }
 
     private final SpriteSet sprites;
+    private final boolean collideWorldBlocks;
     private final int smokeTransitionAge;
     private Vec3 anchor;
     private final Vec3 spreadDirection;
@@ -48,6 +50,7 @@ public class ExhaustPlumeParticle extends TextureSheetParticle implements Partic
                                  ExhaustParticleOptions options, SpriteSet sprites) {
         super(level, x, y, z, xd, yd, zd);
         this.sprites = sprites;
+        this.collideWorldBlocks = !SpaceConstants.isSpace(level);
         this.xd = xd;
         this.yd = yd;
         this.zd = zd;
@@ -88,7 +91,8 @@ public class ExhaustPlumeParticle extends TextureSheetParticle implements Partic
 
     @Override
     public void tick() {
-        updateOwnerScale();
+        SubLevel trackedSubLevel = ((ParticleExtension) this).sable$getTrackingSubLevel();
+        updateOwnerScale(trackedSubLevel);
         this.xo = this.x;
         this.yo = this.y;
         this.zo = this.z;
@@ -98,9 +102,8 @@ public class ExhaustPlumeParticle extends TextureSheetParticle implements Partic
             return;
         }
 
-        SubLevel trackedSubLevel = ((ParticleExtension) this).sable$getTrackingSubLevel();
-        if (trackedSubLevel != null) {
-            this.sableResolvedSpreadDirection = trackedSubLevel.logicalPose()
+        if (this.age >= this.smokeTransitionAge - 5) {
+            this.sableResolvedSpreadDirection = trackedSubLevel == null ? null : trackedSubLevel.logicalPose()
                     .transformNormal(this.spreadDirection).normalize();
         }
         this.move(this.xd * this.currentSpeedMultiplier, this.yd * this.currentSpeedMultiplier,
@@ -155,17 +158,20 @@ public class ExhaustPlumeParticle extends TextureSheetParticle implements Partic
             movement = movement.add(owner.logicalPose().transformPosition(local).subtract(position));
         }
 
-        ParticleCollision.Hit hit = ParticleCollision.sweep(this.level, this.getBoundingBox(), movement, owner);
         this.onGround = false;
-        if (hit != null) {
-            Vec3 normal = hit.normal();
-            movement = hit.movement().add(normal.scale(1.0e-5 * this.ownerScale));
-            this.onGround = normal.y > 0.6;
-            this.hasCollided = true;
-            collide(normal);
-            double inheritedNormal = this.inheritedVelocity.dot(normal);
-            if (inheritedNormal < 0.0) {
-                this.inheritedVelocity = this.inheritedVelocity.subtract(normal.scale(inheritedNormal));
+        if (!this.hasCollided) {
+            ParticleCollision.Hit hit = ParticleCollision.sweep(this.level, this.getBoundingBox(), movement, owner,
+                    this.collideWorldBlocks);
+            if (hit != null) {
+                Vec3 normal = hit.normal();
+                movement = hit.movement().add(normal.scale(1.0e-5 * this.ownerScale));
+                this.onGround = normal.y > 0.6;
+                this.hasCollided = true;
+                collide(normal);
+                double inheritedNormal = this.inheritedVelocity.dot(normal);
+                if (inheritedNormal < 0.0) {
+                    this.inheritedVelocity = this.inheritedVelocity.subtract(normal.scale(inheritedNormal));
+                }
             }
         }
 
@@ -198,8 +204,7 @@ public class ExhaustPlumeParticle extends TextureSheetParticle implements Partic
         return 0xF000F0;
     }
 
-    private void updateOwnerScale() {
-        SubLevel owner = ((ParticleExtension) this).sable$getTrackingSubLevel();
+    private void updateOwnerScale(SubLevel owner) {
         if (owner == null || owner.isRemoved()) return;
         this.ownerScale = (float) ParticleScale.valid(owner.logicalPose().scale().x());
         this.setSize(0.2F * this.ownerScale, 0.2F * this.ownerScale);

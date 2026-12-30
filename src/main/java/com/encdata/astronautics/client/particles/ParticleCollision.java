@@ -13,15 +13,24 @@ final class ParticleCollision {
     private ParticleCollision() {}
 
     static Hit sweep(Level level, AABB bounds, Vec3 movement, SubLevel ignoredSubLevel) {
+        return sweep(level, bounds, movement, ignoredSubLevel, true);
+    }
+
+    static Hit sweep(Level level, AABB bounds, Vec3 movement, SubLevel ignoredSubLevel,
+                     boolean collideWorldBlocks) {
         Vec3 center = bounds.getCenter();
         Vector3d start = new Vector3d(center.x, center.y, center.z);
         Vector3d delta = new Vector3d(movement.x, movement.y, movement.z);
         double radius = Math.max(bounds.getXsize(), Math.max(bounds.getYsize(), bounds.getZsize())) * 0.5;
         AABB swept = bounds.expandTowards(movement);
-        ParticleCollisionMath.Hit worldHit = scan(level, start, delta, radius, swept,
-                level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
-        Hit best = worldHit == null ? null
-                : new Hit(worldHit.fraction(), movement.scale(worldHit.fraction()), normal(worldHit));
+        Hit best = null;
+        if (collideWorldBlocks) {
+            ParticleCollisionMath.Hit worldHit = scan(level, start, delta, radius, swept,
+                    level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
+            if (worldHit != null) {
+                best = new Hit(worldHit.fraction(), movement.scale(worldHit.fraction()), normal(worldHit));
+            }
+        }
 
         for (SubLevel subLevel : Sable.HELPER.getAllIntersecting(level, new BoundingBox3d(swept))) {
             if (subLevel == ignoredSubLevel || subLevel.isRemoved()) continue;

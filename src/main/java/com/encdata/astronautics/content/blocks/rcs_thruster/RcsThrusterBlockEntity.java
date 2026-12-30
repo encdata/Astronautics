@@ -27,19 +27,20 @@ public final class RcsThrusterBlockEntity extends FueledThrusterBlockEntity
     }
 
     public static void serverTick(Level level, RcsThrusterBlockEntity rcs) {
-        if (!rcs.updateWarmup()) return;
-        boolean active = rcs.isActive();
-        rcs.emitExhaust(level, 1.0, false);
+        double power = rcs.redstonePower();
+        ThrusterFuel fuel = rcs.commandedFuel(power);
+        if (!rcs.updateWarmup(power, fuel)) return;
+        boolean active = rcs.warmupTicks >= WARMUP_TIME;
+        rcs.emitExhaust(level, power, 1.0, false, active);
         if (active && ++rcs.fuelTick >= TICKS_PER_SECOND) {
-            rcs.consumeFuel();
+            rcs.consumeFuel(fuel, power);
         }
     }
 
-    private void consumeFuel() {
+    private void consumeFuel(ThrusterFuel fuel, double power) {
         fuelTick = 0;
-        ThrusterFuel fuel = fuelData();
         fuelRemainder = ThrusterFuelSupport.consume(fuelTank, fuelRemainder,
-                fuel.fuelConsumption() * redstonePower() / fuel.efficiency());
+                fuel.fuelConsumption() * power / fuel.efficiency());
         setChanged();
     }
 
@@ -71,14 +72,15 @@ public final class RcsThrusterBlockEntity extends FueledThrusterBlockEntity
 
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        if (!isActive()) return;
-        Direction facing = getBlockDirection();
-        ThrusterFuel fuel = fuelData();
-        double mass = Math.max(1.0, subLevel.getMassTracker().getMass());
+        if (warmupTicks < WARMUP_TIME) return;
         double power = redstonePower();
-        double signedThrust = -getThrust() * fuel.thrustMultiplier();
+        ThrusterFuel fuel = commandedFuel(power);
+        if (fuel == null) return;
+        Direction facing = getBlockDirection();
+        double mass = Math.max(1.0, subLevel.getMassTracker().getMass());
+        double signedThrust = -THRUST * power * fuel.thrustMultiplier();
         Vector3d force = new Vector3d(facing.getStepX(), facing.getStepY(), facing.getStepZ())
-                .normalize().mul(Math.signum(signedThrust));
+                .mul(Math.signum(signedThrust));
         Vector3d velocity = subLevel.logicalPose().orientation()
                 .transformInverse(handle.getLinearVelocity(new Vector3d()));
         double currentForwardSpeed = velocity.dot(force);
