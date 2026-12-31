@@ -103,6 +103,10 @@ dependencies {
 
     compileOnly "maven.modrinth:aero-player-tilt:0.3.0"
     compileOnly "maven.modrinth:aero_cam_sync:1.4.0"
+
+    // add Distant Horizons
+    compileOnly "maven.modrinth:DistantHorizonsApi:7.4.0" // api for modding
+    runtimeOnly "maven.modrinth:DistantHorizons:3.5.0-1.21.1" // runtime test
 }
 
 configurations.configureEach {

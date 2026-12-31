@@ -5,6 +5,7 @@ import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
 import com.encdata.astronautics.api.ship.AstronauticsShipApi;
 import com.encdata.astronautics.api.stellar.AstronauticsStellarApi;
 import com.encdata.astronautics.client.AstronauticsClientConfig;
+import com.encdata.astronautics.client.compat.DistantHorizonsCompat;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBuiltinApplications;
 import com.encdata.astronautics.content.blocks.astra_computer.AstraComputerBuiltinScriptModules;
@@ -49,6 +50,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
@@ -118,6 +120,11 @@ public final class Astronautics {
         NeoForge.EVENT_BUS.addListener(this::onPlayerChangedDimension);
         NeoForge.EVENT_BUS.addListener(SpaceGrids::onEntityJoin);
         SableSpacePhysicsBridge.register();
+
+        if(ModList.get().isLoaded("distanthorizons"))
+        {
+            NeoForge.EVENT_BUS.addListener(DistantHorizonsCompat::onClientTick);
+        }
     }
 
     private void onServerStarted(ServerStartedEvent event) {
