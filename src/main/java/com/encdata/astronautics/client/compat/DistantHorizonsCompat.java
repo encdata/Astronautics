@@ -15,8 +15,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.interfaces.config.client.IDhApiGraphicsConfig;
-import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeRenderEvent;
-import com.seibel.distanthorizons.api.methods.events.DhApiEventRegister;
 
 public final class DistantHorizonsCompat {
     private DistantHorizonsCompat() {}
@@ -37,7 +35,7 @@ public final class DistantHorizonsCompat {
     {
         IDhApiGraphicsConfig graphicsConfig = DhApi.Delayed.configs.graphics();
         Entity camera = Minecraft.getInstance().getCameraEntity();
-        if (shouldDisable(camera))
+        if (camera != null && shouldDisable(camera))
         {
             graphicsConfig.renderingEnabled().setValue(false, Astronautics.MOD_ID);
             graphicsConfig.genericRendering().cloudRenderingEnabled().setValue(false, Astronautics.MOD_ID);
