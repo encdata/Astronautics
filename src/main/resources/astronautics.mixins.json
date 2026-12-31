@@ -83,8 +83,6 @@
     "HandleHoldersAccessor",
     "SimulatedHandleHoldMixin",
     "VeilFramebufferStackMixin",
-    "SeatTransferOverlayMixin",
-    "DistantHorizonsCloudMixin",
-    "DistantHorizonsLodMixin"
+    "SeatTransferOverlayMixin"
   ]
 }
