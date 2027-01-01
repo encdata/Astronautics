@@ -20,7 +20,7 @@ public final class DistantHorizonsCompat {
     private DistantHorizonsCompat() {}
 
     public static boolean shouldDisableForLevel(Level level) {
-        return SpaceConstants.isSpace(level) || SpaceCatalog.usesCustomSkybox(level.dimension());
+        return SpaceConstants.isSpace(level); // || SpaceCatalog.usesCustomSkybox(level.dimension());
     }
 
     public static boolean shouldDisableForCamera(Entity camera) {
@@ -37,13 +37,19 @@ public final class DistantHorizonsCompat {
         Entity camera = Minecraft.getInstance().getCameraEntity();
         if (camera != null && shouldDisable(camera))
         {
-            graphicsConfig.renderingEnabled().setValue(false, Astronautics.MOD_ID);
-            graphicsConfig.genericRendering().cloudRenderingEnabled().setValue(false, Astronautics.MOD_ID);
+            if (graphicsConfig.renderingEnabled().getValue() && graphicsConfig.renderingEnabled().getCanBeOverrodeByApi())
+            {
+                graphicsConfig.renderingEnabled().setValue(false, Astronautics.MOD_ID);
+                System.out.println("CHANGE OFF");
+            }
         }
         else
         {
-            graphicsConfig.renderingEnabled().clearValue();
-            graphicsConfig.genericRendering().cloudRenderingEnabled().clearValue();
+            if (graphicsConfig.renderingEnabled().getApiValue() != null)
+            {
+                graphicsConfig.renderingEnabled().clearValue();
+                System.out.println("CHANGE ON");
+            }
         }
     }
 
