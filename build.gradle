@@ -63,12 +63,32 @@ repositories {
         filter { includeGroup 'top.theillusivec4.curios' }
     }
 
+    exclusiveContent {
+        forRepository {
+            maven {
+                name "CaffeineMC"
+                url "https://maven.caffeinemc.net/releases" // or /snapshots
+            }
+        }
+        filter { includeGroup 'net.caffeinemc' }
+    }
+
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Sinytra"
+                url = "https://maven.su5ed.dev/releases/"
+            }
+        }
+        filter { includeGroupAndSubgroups 'org.sinytra' }
+    }
+
     maven { url = "https://maven.createmod.net" }
     maven { url = "https://maven.ithundxr.dev/snapshots" }
     maven { url = "https://maven.ryanhcode.dev/releases" }
 
     maven { url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven" } //needed for ponder deps
-    maven { url = "https://maven.blamejared.com" } //jei, vazkii's mods
+    maven { url = "https://maven.blamejared.com" } //jei, vazkii's mods, and veil
     maven { url = "https://modmaven.dev" } //curios ig?
     maven { url = "https://maven.squiddev.cc" } //cc is a required dep for.. one of our deps
 }
@@ -77,14 +97,17 @@ repositories {
 dependencies {
     jarJar(implementation('com.github.encdata:Panelworks:+'))
 
-    compileOnly "maven.modrinth:3KUWeVhG:dzQ4eH6T"
-    runtimeOnly "maven.modrinth:3KUWeVhG:dzQ4eH6T"
+    implementation("foundry.veil:veil-neoforge-${minecraft_version}:${veil_version}") {
+        exclude group: "maven.modrinth"
+        exclude group: "me.fallenbreath"
+    }
+
     implementation("dev.ryanhcode.offroad:offroad-neoforge-${minecraft_version}:${bundled_version}")
     implementation("dev.simulated_team.simulated:simulated-neoforge-${minecraft_version}:${bundled_version}")
     implementation("dev.eriksonn.aeronautics:aeronautics-neoforge-${minecraft_version}:${bundled_version}")
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}") { transitive = false }
     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
-    api("dev.ryanhcode.sable:sable-neoforge-$minecraft_version:$sable_version")
+    api("dev.ryanhcode.sable:sable-neoforge-${minecraft_version}:${sable_version}")
     jarJar(implementation("maven.modrinth:Iq9c4mLa:qU6WVBqC"))
 
     //deps for dependencies
@@ -92,8 +115,8 @@ dependencies {
     runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
 
-    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    compileOnly("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
+    compileOnly("mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}")
     implementation("mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}")
 
     compileOnly("top.theillusivec4.curios:curios-neoforge:${curios_version}+${minecraft_version}:api")
@@ -101,12 +124,18 @@ dependencies {
 
     jarJar(implementation("maven.modrinth:fancytabsections:6.0-NEOFORGE-1.21.1"))
 
-    compileOnly "maven.modrinth:aero-player-tilt:0.3.0"
-    compileOnly "maven.modrinth:aero_cam_sync:1.4.0"
+    compileOnly("maven.modrinth:aero-player-tilt:0.3.0")
+    compileOnly("maven.modrinth:aero_cam_sync:1.4.0")
 
     // add Distant Horizons
-    compileOnly "maven.modrinth:DistantHorizonsApi:7.4.0" // api for modding
-    runtimeOnly "maven.modrinth:DistantHorizons:3.5.0-1.21.1" // runtime test
+    compileOnly("maven.modrinth:DistantHorizonsApi:7.4.0") // api for modding
+    runtimeOnly("maven.modrinth:DistantHorizons:3.5.0-1.21.1") // runtime test
+
+    // add Sodium
+    //compileOnly("net.caffeinemc:sodium-neoforge-api:${sodium_version}+mc${minecraft_version}")
+    //runtimeOnly("net.caffeinemc:sodium-neoforge:${sodium_version}+mc${minecraft_version}") //{
+    //    exclude group: "org.sinytra"
+    //}
 }
 
 configurations.configureEach {
